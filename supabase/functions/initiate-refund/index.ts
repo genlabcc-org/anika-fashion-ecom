@@ -1,5 +1,5 @@
 // supabase/functions/initiate-refund/index.ts
-import { createClient } from "npm:@supabase/supabase-js@2";
+import { createClient } from "npm:@supabase/supabase-js@2.108.1";
 import { handleCorsPreflight, corsHeaders } from "../_shared/cors.ts";
 
 const supabaseUrl = Deno.env.get("SUPABASE_URL") || "";

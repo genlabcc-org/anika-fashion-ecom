@@ -1,9 +1,9 @@
 {
   "version": "5",
   "specifiers": {
-    "jsr:@supabase/functions-js@2": "2.108.1",
-    "npm:@supabase/server@1": "1.1.0_@supabase+supabase-js@2.108.1",
-    "npm:@supabase/supabase-js@2": "2.108.1",
+    "jsr:@supabase/functions-js@2.108.1": "2.108.1",
+    "npm:@supabase/server@1.1.0": "1.1.0_@supabase+supabase-js@2.108.1",
+    "npm:@supabase/supabase-js@2.108.1": "2.108.1",
     "npm:openai@^4.52.5": "4.104.0"
   },
   "jsr": {
@@ -27,8 +27,8 @@
         "tslib"
       ]
     },
-    "@supabase/phoenix@0.4.2": {
-      "integrity": "sha512-YSAGnmDAfuleFCVt3CeurQZAhxRfXWeZIIkwp7NhYzQ1UwW6ePSnzsFAiUm/mbCkfoCf70QQHKW/K6RKh52a4A=="
+    "@supabase/phoenix@0.4.5": {
+      "integrity": "sha512-aAn9H9ovVyeApKy11OWOrrOGq8DV68yWeH4ud2lN9fzn4aO8Zb5GLL9m1pUg9nLqIcT+ZDfAcsZe0E/nqdv2lw=="
     },
     "@supabase/postgrest-js@2.108.1": {
       "integrity": "sha512-9lj2MCPPMgSTaJ5y+amnhb3TWPtMFVlbDn2hmX/VV91xQU4j0AauwfMaBErHBJ+zzsSwjc0jLU+zLIZFLQzfig==",
@@ -215,8 +215,8 @@
     "iceberg-js@0.8.1": {
       "integrity": "sha512-1dhVQZXhcHje7798IVM+xoo/1ZdVfzOMIc8/rgVSijRK38EDqOJoGula9N/8ZI5RD8QTxNQtK/Gozpr+qUqRRA=="
     },
-    "jose@6.2.3": {
-      "integrity": "sha512-YYVDInQKFJfR/xa3ojUTl8c2KoTwiL1R5Wg9YCydwH0x0B9grbzlg5HC7mMjCtUJjbQ/YnGEZIhI5tCgfTb4Hw=="
+    "jose@6.2.18": {
+      "integrity": "sha512-doV4thUwgkrycJH4yLeqwTGIIZphHl+pk7CPReuMIhYhncmgzdko85MaCG4YQFTxqMFr1/oEH32tZuKKovcDEg=="
     },
     "math-intrinsics@1.1.0": {
       "integrity": "sha512-/IXtbwEk5HTPyEwyKX6hGkYXxM9nbj64B+ilVJnC/R6B0pH5G4V3b0pVbL7DBj4tkhBAppbQUlf6F6Xl9LHu1g=="
@@ -281,9 +281,9 @@
   },
   "workspace": {
     "dependencies": [
-      "jsr:@supabase/functions-js@2",
-      "npm:@supabase/server@1",
-      "npm:@supabase/supabase-js@2"
+      "jsr:@supabase/functions-js@2.108.1",
+      "npm:@supabase/server@1.1.0",
+      "npm:@supabase/supabase-js@2.108.1"
     ]
   }
 }

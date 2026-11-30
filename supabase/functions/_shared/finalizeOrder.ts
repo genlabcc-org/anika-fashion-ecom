@@ -1,5 +1,5 @@
 // supabase/functions/_shared/finalizeOrder.ts
-import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
+import type { SupabaseClient } from "npm:@supabase/supabase-js@2.108.1";
 
 export interface FinalizeOrderInput {
   razorpay_order_id: string;

@@ -1,5 +1,5 @@
 // supabase/functions/_shared/bookShipment.ts
-import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
+import type { SupabaseClient } from "npm:@supabase/supabase-js@2.108.1";
 import { icarryCall, ENDPOINTS } from "./icarry.ts";
 import { cleanMobile, toStateCode, PARCEL_DEFAULTS } from "./icarryHelpers.ts";
 

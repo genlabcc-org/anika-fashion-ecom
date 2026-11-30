@@ -1,5 +1,5 @@
 // supabase/functions/razorpay-webhook/index.ts
-import { createClient } from "npm:@supabase/supabase-js@2";
+import { createClient } from "npm:@supabase/supabase-js@2.108.1";
 import crypto from "node:crypto";
 import { handleCorsPreflight, corsHeaders } from "../_shared/cors.ts";
 import { finalizeOrder } from "../_shared/finalizeOrder.ts";

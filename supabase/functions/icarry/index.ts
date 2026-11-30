@@ -1,5 +1,5 @@
 // supabase/functions/icarry/index.ts
-import { createClient } from "npm:@supabase/supabase-js@2";
+import { createClient } from "npm:@supabase/supabase-js@2.108.1";
 import { handleCorsPreflight, corsHeaders } from "../_shared/cors.ts";
 import { icarryCall, ENDPOINTS } from "../_shared/icarry.ts";
 import { bookShipmentForOrder } from "../_shared/bookShipment.ts";

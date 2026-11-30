@@ -420,19 +420,16 @@ s3_secret_key = "env(S3_SECRET_KEY)"
 [functions.razorpay]
 enabled = true
 verify_jwt = false
-import_map = "./functions/razorpay/deno.json"
 entrypoint = "./functions/razorpay/src/index.ts"
 
 [functions.ekart]
 enabled = true
 verify_jwt = false
-import_map = "./functions/ekart/deno.json"
 entrypoint = "./functions/ekart/src/index.ts"
 
 [functions.upload-image]
 enabled = true
 verify_jwt = false
-import_map = "./functions/upload-image/deno.json"
 # Uncomment to specify a custom file path to the entrypoint.
 # Supported file extensions are: .ts, .js, .mjs, .jsx, .tsx
 entrypoint = "./functions/upload-image/index.ts"
@@ -463,13 +460,11 @@ entrypoint = "./functions/send-order-email/index.ts"
 [functions.razorpay-webhook]
 enabled = true
 verify_jwt = false
-import_map = "./functions/razorpay-webhook/deno.json"
 entrypoint = "./functions/razorpay-webhook/index.ts"
 
 [functions.initiate-refund]
 enabled = true
 verify_jwt = false
-import_map = "./functions/initiate-refund/deno.json"
 entrypoint = "./functions/initiate-refund/index.ts"
 
 [functions.whatsapp-webhook]
