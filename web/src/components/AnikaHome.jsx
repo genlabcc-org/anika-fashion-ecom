@@ -127,7 +127,7 @@ export default function AnikaHome() {
                         <div className="hero-content">
                           {title && <h1 className="hero-title">{title}</h1>}
                           {desc && <p className="hero-subtitle">{desc}</p>}
-                          <button
+                          {/* <button
                             className="explore-btn"
                             onClick={(e) => {
                               e.stopPropagation();
@@ -135,7 +135,7 @@ export default function AnikaHome() {
                             }}
                           >
                             Explore Now
-                          </button>
+                          </button> */}
                         </div>
                       </>
                     )}

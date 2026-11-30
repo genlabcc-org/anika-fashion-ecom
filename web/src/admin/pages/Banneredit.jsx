@@ -113,10 +113,10 @@ const BannerEdit = ({ banner, onBack, onSave, onDelete }) => {
       <div className="be__body">
         {/* Banner Title */}
         <div className="be__field">
-          <label className="be__label">Banner Title (Internal Reference)</label>
+          <label className="be__label">Banner Title (Optional)</label>
           <input
             className="be__input"
-            placeholder="Input your text"
+            placeholder="Optional banner title"
             value={form.title}
             onChange={handleChange("title")}
           />

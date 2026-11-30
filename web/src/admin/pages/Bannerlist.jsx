@@ -178,11 +178,13 @@ const CarouselPreview = ({ banners }) => {
     <div className="bl__carousel" style={{ position: "relative", overflow: "hidden", borderRadius: "12px" }}>
       {imgSrc ? (
         <div style={{ position: "relative", width: "100%", height: "220px" }}>
-          <img src={imgSrc} alt={banner.title} className="bl__carousel-img" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
-          <div style={{ position: "absolute", inset: 0, background: "linear-gradient(to right, rgba(0,0,0,0.6) 0%, rgba(0,0,0,0.2) 60%, transparent 100%)", display: "flex", flexDirection: "column", justifyContent: "center", padding: "24px" }}>
-            <h3 style={{ color: "#fff", margin: "0 0 6px 0", fontSize: "20px", fontWeight: "700" }}>{banner.title}</h3>
-            {desc && <p style={{ color: "rgba(255,255,255,0.85)", margin: 0, fontSize: "14px" }}>{desc}</p>}
-          </div>
+          <img src={imgSrc} alt={banner.title || "Banner"} className="bl__carousel-img" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+          {(banner.title || desc) && (
+            <div style={{ position: "absolute", inset: 0, background: "linear-gradient(to right, rgba(0,0,0,0.6) 0%, rgba(0,0,0,0.2) 60%, transparent 100%)", display: "flex", flexDirection: "column", justifyContent: "center", padding: "24px" }}>
+              {banner.title && <h3 style={{ color: "#fff", margin: "0 0 6px 0", fontSize: "20px", fontWeight: "700" }}>{banner.title}</h3>}
+              {desc && <p style={{ color: "rgba(255,255,255,0.85)", margin: 0, fontSize: "14px" }}>{desc}</p>}
+            </div>
+          )}
         </div>
       ) : (
         <div className="bl__carousel-placeholder">No image</div>

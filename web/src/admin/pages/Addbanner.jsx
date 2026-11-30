@@ -119,10 +119,6 @@ const AddBanner = ({ onBack, onPublish, initialData }) => {
 
   const handlePublish = async () => {
     if (isSubmitting) return;
-    if (!title.trim()) {
-      setErrorMsg("Please enter a banner title");
-      return;
-    }
     if (!previewImage && !imageFile) {
       setErrorMsg("Please select or drop a desktop banner image");
       return;
@@ -153,15 +149,15 @@ const AddBanner = ({ onBack, onPublish, initialData }) => {
       let bannerResult;
       if (isEditing) {
         bannerResult = await bannerService.updateBanner(editingId, {
-          title: title.trim(),
-          description: description.trim(),
+          title: (title || "").trim(),
+          description: (description || "").trim(),
           imageUrl: finalImageUrl,
           mobileUrl: finalMobileUrl,
         });
       } else {
         bannerResult = await bannerService.createBanner({
-          title: title.trim(),
-          description: description.trim(),
+          title: (title || "").trim(),
+          description: (description || "").trim(),
           imageUrl: finalImageUrl,
           mobileUrl: finalMobileUrl,
         });
@@ -213,21 +209,21 @@ const AddBanner = ({ onBack, onPublish, initialData }) => {
           </div>
         )}
 
-        {/* Banner Title */}
+        {/* Banner Title (Optional) */}
         <div className="ab__section">
-          <label className="ab__label">Banner Title</label>
+          <label className="ab__label">Banner Title <span style={{ color: "#9ca3af", fontWeight: "normal" }}>(Optional)</span></label>
           <input
             className="ab__input"
             type="text"
-            placeholder="e.g. Draped in Elegance"
+            placeholder="Optional (e.g. Draped in Elegance)"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
           />
         </div>
 
-        {/* Banner Description */}
+        {/* Banner Description (Optional) */}
         <div className="ab__section">
-          <label className="ab__label">Banner Description</label>
+          <label className="ab__label">Banner Description <span style={{ color: "#9ca3af", fontWeight: "normal" }}>(Optional)</span></label>
           <textarea
             className="ab__input"
             rows="3"
@@ -418,10 +414,12 @@ const AddBanner = ({ onBack, onPublish, initialData }) => {
                   className="ab__preview-img"
                   style={{ width: "100%", height: "100%", objectFit: "cover" }}
                 />
-                <div style={{ position: "absolute", inset: 0, background: "linear-gradient(to right, rgba(0,0,0,0.6) 0%, rgba(0,0,0,0.2) 60%, transparent 100%)", display: "flex", flexDirection: "column", justifyContent: "center", padding: "20px" }}>
-                  <h3 style={{ color: "#fff", margin: "0 0 6px 0", fontSize: previewMode === 'mobile' ? "15px" : "18px", fontWeight: "700" }}>{title || "Banner Title"}</h3>
-                  <p style={{ color: "rgba(255,255,255,0.85)", margin: 0, fontSize: previewMode === 'mobile' ? "12px" : "13px" }}>{description || "Banner description will appear here..."}</p>
-                </div>
+                {(title || description) && (
+                  <div style={{ position: "absolute", inset: 0, background: "linear-gradient(to right, rgba(0,0,0,0.6) 0%, rgba(0,0,0,0.2) 60%, transparent 100%)", display: "flex", flexDirection: "column", justifyContent: "center", padding: "20px" }}>
+                    {title && <h3 style={{ color: "#fff", margin: "0 0 6px 0", fontSize: previewMode === 'mobile' ? "15px" : "18px", fontWeight: "700" }}>{title}</h3>}
+                    {description && <p style={{ color: "rgba(255,255,255,0.85)", margin: 0, fontSize: previewMode === 'mobile' ? "12px" : "13px" }}>{description}</p>}
+                  </div>
+                )}
               </div>
             ) : (
               <div className="ab__preview-placeholder">
