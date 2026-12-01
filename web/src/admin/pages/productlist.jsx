@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import "./productlist.css";
 import searchEmpty from "../../assets/admin/search.png";
 import editIcon from "../../assets/admin/Edit.png";
@@ -37,8 +37,38 @@ const getProductColors = (product) => {
   return [];
 };
 
+const normalizeCatName = (name) => String(name || "").trim().toLowerCase();
+
+const getProductCategoryNames = (product, categoryNameById) => {
+  if (!product) return [];
+  const rawIds = [
+    ...(Array.isArray(product.category_ids) ? product.category_ids.map(Number) : []),
+    ...(product.category_id != null ? [Number(product.category_id)] : []),
+  ].filter((n) => !Number.isNaN(n) && n > 0);
+
+  const resolvedFromIds = Array.from(new Set(rawIds))
+    .map((id) => categoryNameById?.get(id))
+    .filter(Boolean);
+
+  const fallbackNames = [
+    ...(Array.isArray(product.categoriesList) ? product.categoriesList : []),
+    product.category,
+    product.categories?.name,
+  ].filter(Boolean);
+
+  const seen = new Set();
+  const result = [];
+  for (const name of [...resolvedFromIds, ...fallbackNames]) {
+    const norm = normalizeCatName(name);
+    if (!norm || seen.has(norm)) continue;
+    seen.add(norm);
+    result.push(String(name).trim());
+  }
+  return result;
+};
+
 /* ── Mobile card view for very small screens ── */
-const MobileProductCard = ({ product, onEdit, onDelete, selectedRows, toggleSelectRow, expandedRows, toggleExpand }) => {
+const MobileProductCard = ({ product, categoryNames = [], onEdit, onDelete, selectedRows, toggleSelectRow, expandedRows, toggleExpand }) => {
   const isChecked = selectedRows.includes(product.id);
   const isExpanded = expandedRows.includes(product.id);
   const hasVariants = product.has_variants && product.variants?.length > 0;
@@ -82,9 +112,11 @@ const MobileProductCard = ({ product, onEdit, onDelete, selectedRows, toggleSele
       </div>
       <div className="pl-mobile-card__meta">
         <div className="pl-categories-wrap">
-          {(product.categoriesList && product.categoriesList.length > 0
-            ? product.categoriesList
-            : [product.category]
+          {(categoryNames.length > 0
+            ? categoryNames
+            : (product.categoriesList && product.categoriesList.length > 0
+              ? product.categoriesList
+              : [product.category])
           ).filter(Boolean).map((catName, idx) => (
             <span
               key={catName + idx}
@@ -268,12 +300,62 @@ const ProductList = ({
     { label: "Stock: High to Low", value: "stock-desc" },
   ];
 
+  const { categoryNameById, categoryIdsByName } = useMemo(() => {
+    const byId = new Map();
+    const byName = new Map();
+    (categories || []).forEach((c) => {
+      if (!c || typeof c === "string") return;
+      const cid = Number(c.category_id ?? c.id);
+      const rawName = c.name || c.title;
+      const trimmedName = rawName ? String(rawName).trim() : "";
+      if (!Number.isNaN(cid) && cid > 0 && trimmedName) {
+        byId.set(cid, trimmedName);
+      }
+      const norm = normalizeCatName(trimmedName);
+      if (norm && !Number.isNaN(cid) && cid > 0) {
+        if (!byName.has(norm)) byName.set(norm, new Set());
+        byName.get(norm).add(cid);
+      }
+    });
+    return { categoryNameById: byId, categoryIdsByName: byName };
+  }, [categories]);
+
+  const productMatchesCategory = useCallback((product, targetCategory) => {
+    if (!targetCategory || targetCategory === "All") return true;
+    const normTarget = normalizeCatName(targetCategory);
+
+    // 1. Match by category ID (supports multiple categories in product.category_ids)
+    const targetIds = categoryIdsByName.get(normTarget);
+    if (targetIds && targetIds.size > 0) {
+      const productIds = [
+        ...(Array.isArray(product?.category_ids) ? product.category_ids.map(Number) : []),
+        ...(product?.category_id != null ? [Number(product.category_id)] : []),
+      ];
+      if (productIds.some((id) => !Number.isNaN(id) && targetIds.has(id))) {
+        return true;
+      }
+    }
+
+    // 2. Fallback to category name matching across all assigned categories
+    return getProductCategoryNames(product, categoryNameById).some(
+      (catName) => normalizeCatName(catName) === normTarget
+    );
+  }, [categoryIdsByName, categoryNameById]);
+
   const CATEGORIES = useMemo(() => {
     const fromProps = categories.map((c) => (typeof c === "string" ? c : c?.name || c?.title)).filter(Boolean);
-    const fromProducts = statsSource.flatMap((p) => p.categoriesList || [p.category]).filter(Boolean);
-    const unique = Array.from(new Set([...fromProps, ...fromProducts]));
+    const fromProducts = statsSource.flatMap((p) => getProductCategoryNames(p, categoryNameById)).filter(Boolean);
+    const seen = new Set();
+    const unique = [];
+    for (const name of [...fromProps, ...fromProducts]) {
+      const trimmed = String(name).trim();
+      const norm = normalizeCatName(trimmed);
+      if (!norm || seen.has(norm)) continue;
+      seen.add(norm);
+      unique.push(trimmed);
+    }
     return ["All", ...unique];
-  }, [categories, statsSource]);
+  }, [categories, statsSource, categoryNameById]);
 
   const STATUSES = ["All", "Visible", "Draft"];
   const STOCKS = ["All", "In Stock", "Low Stock", "Out of Stock"];
@@ -281,10 +363,10 @@ const ProductList = ({
   const SUBCATEGORIES = useMemo(() => {
     const relevantProducts = selectedCategory === "All"
       ? statsSource
-      : statsSource.filter((p) => p.category === selectedCategory || (Array.isArray(p.categoriesList) && p.categoriesList.includes(selectedCategory)));
+      : statsSource.filter((p) => productMatchesCategory(p, selectedCategory));
     const subs = relevantProducts.map((p) => p.subcategory).filter(Boolean);
     return ["All", ...Array.from(new Set(subs))];
-  }, [statsSource, selectedCategory]);
+  }, [statsSource, selectedCategory, productMatchesCategory]);
 
   const toggleExpand = (id) => {
     setExpandedRows((prev) => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
@@ -329,10 +411,7 @@ const ProductList = ({
         p.name?.toLowerCase().includes(q) ||
         p.sku?.toLowerCase().includes(q);
 
-      const matchCategory =
-        selectedCategory === "All" ||
-        p.category === selectedCategory ||
-        (Array.isArray(p.categoriesList) && p.categoriesList.includes(selectedCategory));
+      const matchCategory = productMatchesCategory(p, selectedCategory);
       const matchSubcategory = selectedSubcategory === "All" || p.subcategory === selectedSubcategory;
       const matchStatus = selectedStatus === "All" || p.status === selectedStatus;
       const matchStock = selectedStock === "All" ||
@@ -355,7 +434,7 @@ const ProductList = ({
     if (selectedSort === "stock-desc") result.sort((a, b) => (Number(b.stock) || 0) - (Number(a.stock) || 0));
 
     return result;
-  }, [baseProducts, searchQuery, selectedCategory, selectedSubcategory, selectedStatus, selectedStock, priceFrom, priceTo, selectedSort]);
+  }, [baseProducts, searchQuery, selectedCategory, selectedSubcategory, selectedStatus, selectedStock, priceFrom, priceTo, selectedSort, productMatchesCategory]);
 
   const totalItems = filteredProducts.length;
   const currentProducts = filteredProducts.slice(0, visibleCount);
@@ -693,6 +772,7 @@ const ProductList = ({
               <MobileProductCard
                 key={product.id}
                 product={product}
+                categoryNames={getProductCategoryNames(product, categoryNameById)}
                 onEdit={handleEdit}
                 onDelete={requestDelete}
                 selectedRows={selectedRows}
@@ -786,10 +866,7 @@ const ProductList = ({
                       </td>
                       <td className="pl-category-col">
                         <div className="pl-categories-wrap">
-                          {(product.categoriesList && product.categoriesList.length > 0
-                            ? product.categoriesList
-                            : [product.category]
-                          ).filter(Boolean).map((catName, idx) => (
+                          {getProductCategoryNames(product, categoryNameById).map((catName, idx) => (
                             <span
                               key={catName + idx}
                               className="pl-category-badge"

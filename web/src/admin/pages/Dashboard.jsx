@@ -625,6 +625,7 @@ const Dashboard = () => {
   const [editingProduct, setEditingProduct] = useState(null);
 
   const [categories, setCategories] = useState([]);
+  const categoriesRef = useRef([]);
   const [subcategoriesCache, setSubcategoriesCache] = useState({});
 
   const [editingCategory, setEditingCategory] = useState(null);
@@ -768,6 +769,11 @@ const Dashboard = () => {
     setOpenMenus(expanded);
   }, [currentPath]);
 
+  // Keep categoriesRef in sync for async product callbacks
+  useEffect(() => {
+    categoriesRef.current = categories;
+  }, [categories]);
+
   // ── Fetch categories on mount ─────────────────────
   useEffect(() => {
     const fetchCategories = async () => {
@@ -780,6 +786,7 @@ const Dashboard = () => {
             categoryImage: row.image_url || null,
             status: row.is_active ? "Active" : "Draft",
           }));
+          categoriesRef.current = catData;
           setCategories(catData);
           setProducts((prev) => prev.map((p) => normalizeProductRow(p, catData)));
           setPagedProducts((prev) => prev.map((p) => normalizeProductRow(p, catData)));
@@ -793,7 +800,7 @@ const Dashboard = () => {
   }, []);
 
   // Normalize a raw Supabase product row into the shape productlist.jsx expects
-  const normalizeProductRow = (row, catList = categories) => {
+  const normalizeProductRow = (row, catList = categoriesRef.current) => {
     const variants = row.product_variants || [];
     const prices = variants.map(v => Number(v.price)).filter(n => !isNaN(n));
     const totalStock = variants.reduce((sum, v) => sum + (Number(v.stock) || 0), 0);
@@ -811,13 +818,20 @@ const Dashboard = () => {
         : "No variants")
       : `₹${Number(row.price || 0).toLocaleString('en-IN')}`;
 
-    const catIds = Array.isArray(row.category_ids) && row.category_ids.length > 0
-      ? row.category_ids.map(Number)
-      : (row.category_id ? [Number(row.category_id)] : []);
+    const rawCatIds = Array.isArray(row.category_ids) && row.category_ids.length > 0
+      ? row.category_ids.map(Number).filter(n => !isNaN(n) && n > 0)
+      : (row.category_id ? [Number(row.category_id)].filter(n => !isNaN(n) && n > 0) : []);
+    const primaryCatIdNum = Number(row.category_id);
+    const catIds = (!isNaN(primaryCatIdNum) && primaryCatIdNum > 0 && !rawCatIds.includes(primaryCatIdNum))
+      ? [primaryCatIdNum, ...rawCatIds]
+      : rawCatIds;
 
-    const categoriesList = catIds
-      .map(cid => (catList || []).find(c => Number(c.category_id ?? c.id) === cid)?.name)
-      .filter(Boolean);
+    const resolvedCatList = (catList && catList.length > 0) ? catList : categoriesRef.current;
+    const categoriesList = Array.from(new Set(
+      catIds
+        .map(cid => (resolvedCatList || []).find(c => Number(c.category_id ?? c.id) === cid)?.name)
+        .filter(Boolean)
+    ));
 
     const primaryCategory = categoriesList[0] || row.categories?.name || row.category || "";
     if (categoriesList.length === 0 && primaryCategory) {
@@ -852,7 +866,7 @@ const Dashboard = () => {
           offset: 0,
           limit: 10,
         });
-        const normalizedFirst = (firstBatch || []).map((p) => normalizeProductRow(p, categories));
+        const normalizedFirst = (firstBatch || []).map((p) => normalizeProductRow(p, categoriesRef.current));
         productOffsetRef.current = normalizedFirst.length;
         const more = normalizedFirst.length < totalCount;
         hasMoreProductsRef.current = more;
@@ -868,7 +882,7 @@ const Dashboard = () => {
           .getProducts()
           .then((allData) => {
             if (allData) {
-              setProducts(allData.map((p) => normalizeProductRow(p, categories)));
+              setProducts(allData.map((p) => normalizeProductRow(p, categoriesRef.current)));
               setTotalProductsCount((prevCount) => Math.max(prevCount, allData.length));
             }
           })
@@ -892,7 +906,7 @@ const Dashboard = () => {
         offset: currentOffset,
         limit: batchSize,
       });
-      const normalizedBatch = (nextBatch || []).map((p) => normalizeProductRow(p, categories));
+      const normalizedBatch = (nextBatch || []).map((p) => normalizeProductRow(p, categoriesRef.current));
       const newOffset = currentOffset + normalizedBatch.length;
       productOffsetRef.current = newOffset;
       const more = normalizedBatch.length === batchSize && newOffset < totalCount;
@@ -924,7 +938,7 @@ const Dashboard = () => {
     setSearchingProducts(true);
     try {
       const results = await productService.searchAdminProducts(trimmed);
-      setSearchedProducts((results || []).map((p) => normalizeProductRow(p, categories)));
+      setSearchedProducts((results || []).map((p) => normalizeProductRow(p, categoriesRef.current)));
     } catch (error) {
       console.error("Error searching products in DB:", error);
     } finally {
