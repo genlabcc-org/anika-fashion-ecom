@@ -347,6 +347,19 @@
   color: #555;
 }
 
+.ac__visit-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  white-space: nowrap;
+}
+
+.ac__visit-time {
+  font-size: 11.5px;
+  color: var(--ac-text-muted);
+}
+
 .ac__th--hide-sm, .ac__td--hide-sm,
 .ac__th--hide-md, .ac__td--hide-md,
 .ac__th--hide-lg, .ac__td--hide-lg { display: table-cell; }
@@ -444,6 +457,18 @@
   font-size: 13px;
   color: var(--ac-text-body);
   word-break: break-all;
+}
+
+.ac__card-val--visit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 6px;
+  word-break: normal;
+}
+
+.ac__card-val--visit span {
+  white-space: nowrap;
 }
 
 .ac__card-footer {

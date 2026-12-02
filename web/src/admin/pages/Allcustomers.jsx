@@ -52,6 +52,50 @@ const SkeletonCustomerRow = () => (
   </tr>
 );
 
+const getRecentVisitRawDate = (c) =>
+  c?.recentVisitAt || c?.last_visit_at || c?.updated_at || c?.created_at || null;
+
+const formatRecentVisit = (c) => {
+  if (c?.recentVisit) {
+    return {
+      date: c.recentVisit,
+      time: "",
+      tooltip: `Recent visit: ${c.recentVisit}`,
+    };
+  }
+  const raw = getRecentVisitRawDate(c);
+  if (!raw) {
+    return { date: "N/A", time: "", tooltip: undefined };
+  }
+  const parsed = new Date(raw);
+  if (Number.isNaN(parsed.getTime())) {
+    return { date: "N/A", time: "", tooltip: undefined };
+  }
+  const date = parsed.toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+  const time = parsed.toLocaleTimeString("en-IN", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: true,
+  });
+  return {
+    date,
+    time,
+    tooltip: parsed.toLocaleString("en-IN", {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hour12: true,
+    }),
+  };
+};
+
 /* ── Mobile Card ───────────────────────────────────────────────── */
 const CustomerCard = ({ customer, selected, onToggle, onViewDetail, loading }) => {
   if (loading) {
@@ -60,17 +104,7 @@ const CustomerCard = ({ customer, selected, onToggle, onViewDetail, loading }) =
     );
   }
 
-  const getJoinedDate = (c) => {
-    if (c.joined) return c.joined;
-    if (c.created_at) {
-      return new Date(c.created_at).toLocaleDateString("en-GB", {
-        day: "numeric",
-        month: "short",
-        year: "numeric",
-      });
-    }
-    return "N/A";
-  };
+  const recentVisit = formatRecentVisit(customer);
 
   return (
     <div className={`ac__card ${selected ? "ac__card--selected" : ""}`}>
@@ -105,8 +139,11 @@ const CustomerCard = ({ customer, selected, onToggle, onViewDetail, loading }) =
           <span className="ac__card-val">₹{Number(customer.totalSpent || 0).toLocaleString("en-IN")}</span>
         </div>
         <div className="ac__card-row">
-          <span className="ac__card-lbl">Joined</span>
-          <span className="ac__card-val">{getJoinedDate(customer)}</span>
+          <span className="ac__card-lbl">Recent Visit</span>
+          <span className="ac__card-val ac__card-val--visit" title={recentVisit.tooltip}>
+            <span>{recentVisit.date}</span>
+            {recentVisit.time && <span className="ac__visit-time">{recentVisit.time}</span>}
+          </span>
         </div>
       </div>
 
@@ -126,7 +163,7 @@ const EMPTY_FORM = {
   phone: "",
   orders: "",
   totalSpent: "",
-  joined: "",
+  recentVisit: "",
   status: "Confirmed",
 };
 
@@ -139,7 +176,7 @@ const AddCustomerModal = ({ onClose, onAdd }) => {
     if (!form.name.trim()) e.name = "Name is required";
     if (!form.email.trim()) e.email = "Email is required";
     if (!form.phone.trim()) e.phone = "Phone is required";
-    if (!form.joined.trim()) e.joined = "Joined date is required";
+    if (!form.recentVisit.trim()) e.recentVisit = "Recent visit date is required";
     return e;
   };
 
@@ -158,7 +195,8 @@ const AddCustomerModal = ({ onClose, onAdd }) => {
       phone: form.phone.trim(),
       orders: parseInt(form.orders, 10) || 0,
       totalSpent: parseFloat(form.totalSpent) || 0,
-      joined: form.joined.trim(),
+      recentVisit: form.recentVisit.trim(),
+      created_at: new Date().toISOString(),
       status: form.status,
     });
     onClose();
@@ -197,7 +235,7 @@ const AddCustomerModal = ({ onClose, onAdd }) => {
             </div>
           </div>
 
-          {/* Row 2: Phone + Joined */}
+          {/* Row 2: Phone + Recent Visit */}
           <div className="ac__modal-row">
             <div className="ac__field">
               <label className="ac__field-label">Phone <span className="ac__required">*</span></label>
@@ -210,14 +248,14 @@ const AddCustomerModal = ({ onClose, onAdd }) => {
               {errors.phone && <span className="ac__field-error">{errors.phone}</span>}
             </div>
             <div className="ac__field">
-              <label className="ac__field-label">Joined Date <span className="ac__required">*</span></label>
+              <label className="ac__field-label">Recent Visit <span className="ac__required">*</span></label>
               <input
-                className={`ac__field-input${errors.joined ? " ac__field-input--error" : ""}`}
-                placeholder="e.g. 12th May,2026"
-                value={form.joined}
-                onChange={(e) => handleChange("joined", e.target.value)}
+                className={`ac__field-input${errors.recentVisit ? " ac__field-input--error" : ""}`}
+                placeholder="e.g. 2 Dec 2026, 04:30 pm"
+                value={form.recentVisit}
+                onChange={(e) => handleChange("recentVisit", e.target.value)}
               />
-              {errors.joined && <span className="ac__field-error">{errors.joined}</span>}
+              {errors.recentVisit && <span className="ac__field-error">{errors.recentVisit}</span>}
             </div>
           </div>
 
@@ -364,11 +402,9 @@ const AllCustomers = ({
 
       if (customerFilter === "New this month") {
         const now = new Date();
-        if (c.created_at) {
-          const d = new Date(c.created_at);
-          return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
-        }
-        return c.joined?.includes("2026");
+        if (!c.created_at) return false;
+        const d = new Date(c.created_at);
+        return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
       }
 
       if (customerFilter === "Active Accounts") {
@@ -454,29 +490,15 @@ const AllCustomers = ({
   const totalCustomers = totalCustomersCount || statsSource.length;
   const now = new Date();
   const newThisMonth = statsSource.filter((c) => {
-    if (c.created_at) {
-      const d = new Date(c.created_at);
-      return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
-    }
-    return c.joined?.includes("2026");
+    if (!c.created_at) return false;
+    const d = new Date(c.created_at);
+    return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
   }).length;
   const activeAccounts = statsSource.filter((c) => (c.status || "Confirmed") === "Confirmed").length;
   const disabledAccounts = statsSource.filter((c) => c.status === "Disabled").length;
   const avgOrderValue = statsSource.length > 0
     ? Math.round(statsSource.reduce((s, c) => s + (c.totalSpent || 0), 0) / statsSource.length)
     : 0;
-
-  const getJoinedDate = (c) => {
-    if (c.joined) return c.joined;
-    if (c.created_at) {
-      return new Date(c.created_at).toLocaleDateString("en-GB", {
-        day: "numeric",
-        month: "short",
-        year: "numeric",
-      });
-    }
-    return "N/A";
-  };
 
   const renderTableBody = () => {
     if (loading) {
@@ -520,36 +542,44 @@ const AllCustomers = ({
       );
     }
 
-    return visibleCustomers.map((customer) => (
-      <tr key={customer.id} className="ac__tr">
-        <td className="ac__td ac__td--check">
-          <input type="checkbox" className="ac__checkbox"
-            checked={selectedIds.includes(customer.id)}
-            onChange={() => toggleOne(customer.id)} />
-        </td>
-        <td className="ac__td ac__td--name">
-          <span className="ac__name-text">{customer.name || "No name set"}</span>
-          <span className="ac__name-email-sm">{customer.email || ""}</span>
-        </td>
-        <td className="ac__td ac__td--contact ac__td--hide-sm">
-          <span>{customer.email || "N/A"}</span>
-          <span>{customer.phone || customer.phone_number || customer.mobile || customer.phoneNumber || "No phone set"}</span>
-        </td>
-        <td className="ac__td ac__td--center ac__td--hide-md">{customer.orderCount || 0}</td>
-        <td className="ac__td ac__td--center ac__td--hide-md">₹{Number(customer.totalSpent || 0).toLocaleString("en-IN")}</td>
-        <td className="ac__td ac__td--center ac__td--hide-lg">{getJoinedDate(customer)}</td>
-        <td className="ac__td ac__td--center">
-          <span className={`ac__badge ac__badge--${(customer.status || "Confirmed") === "Confirmed" ? "confirmed" : "disabled"}`}>
-            {customer.status || "Confirmed"}
-          </span>
-        </td>
-        <td className="ac__td ac__td--center">
-          <button className="ac__view-btn" onClick={() => onViewDetail && onViewDetail(customer)}>
-            View
-          </button>
-        </td>
-      </tr>
-    ));
+    return visibleCustomers.map((customer) => {
+      const recentVisit = formatRecentVisit(customer);
+      return (
+        <tr key={customer.id} className="ac__tr">
+          <td className="ac__td ac__td--check">
+            <input type="checkbox" className="ac__checkbox"
+              checked={selectedIds.includes(customer.id)}
+              onChange={() => toggleOne(customer.id)} />
+          </td>
+          <td className="ac__td ac__td--name">
+            <span className="ac__name-text">{customer.name || "No name set"}</span>
+            <span className="ac__name-email-sm">{customer.email || ""}</span>
+          </td>
+          <td className="ac__td ac__td--contact ac__td--hide-sm">
+            <span>{customer.email || "N/A"}</span>
+            <span>{customer.phone || customer.phone_number || customer.mobile || customer.phoneNumber || "No phone set"}</span>
+          </td>
+          <td className="ac__td ac__td--center ac__td--hide-md">{customer.orderCount || 0}</td>
+          <td className="ac__td ac__td--center ac__td--hide-md">₹{Number(customer.totalSpent || 0).toLocaleString("en-IN")}</td>
+          <td className="ac__td ac__td--center ac__td--hide-lg" title={recentVisit.tooltip}>
+            <div className="ac__visit-cell">
+              <span>{recentVisit.date}</span>
+              {recentVisit.time && <span className="ac__visit-time">{recentVisit.time}</span>}
+            </div>
+          </td>
+          <td className="ac__td ac__td--center">
+            <span className={`ac__badge ac__badge--${(customer.status || "Confirmed") === "Confirmed" ? "confirmed" : "disabled"}`}>
+              {customer.status || "Confirmed"}
+            </span>
+          </td>
+          <td className="ac__td ac__td--center">
+            <button className="ac__view-btn" onClick={() => onViewDetail && onViewDetail(customer)}>
+              View
+            </button>
+          </td>
+        </tr>
+      );
+    });
   };
 
   const displayTotal = hasActiveFilters ? filtered.length : (totalCustomersCount || statsSource.length || filtered.length);
@@ -658,7 +688,7 @@ const AllCustomers = ({
                 <th className="ac__th ac__th--hide-sm">Contact</th>
                 <th className="ac__th ac__th--center ac__th--hide-md">Orders</th>
                 <th className="ac__th ac__th--center ac__th--hide-md">Total Spent</th>
-                <th className="ac__th ac__th--center ac__th--hide-lg">Joined</th>
+                <th className="ac__th ac__th--center ac__th--hide-lg">Recent Visit</th>
                 <th className="ac__th ac__th--center">Status</th>
                 <th className="ac__th ac__th--center">Action</th>
               </tr>

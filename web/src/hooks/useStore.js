@@ -22,7 +22,9 @@ const parsePrice = (v) => {
 // In-memory session cache with 5-minute TTL and in-flight request deduplication.
 const PD_CACHE_KEY = 'anika_pd_cache';
 const PD_TTL_MS = 5 * 60 * 1000;
+const VISIT_THROTTLE_MS = 15 * 60 * 1000;
 const inflightPd = new Map();
+const inflightProfileSyncs = new Map();
 
 /** Clean up legacy stale cache from localStorage and return empty session cache */
 const loadPdCache = () => {
@@ -133,9 +135,13 @@ export const useStore = create((set, get) => ({
           // New sign-in (or first load) — set user and sync guest cart/wishlist
           set({ session, user: session.user });
           await get().syncCartAndWishlist(session.user.id);
+          get().syncProfileFromMetadata(session.user);
         } else {
           // Same user, but metadata may have changed (e.g. profile edit) — keep it fresh
           set({ session, user: session.user });
+          if (event === 'SIGNED_IN') {
+            get().syncProfileFromMetadata(session.user);
+          }
         }
       } else {
         // Sign out / Clear session
@@ -971,39 +977,68 @@ export const useStore = create((set, get) => ({
     }
   },
   syncProfileFromMetadata: async (user) => {
-    if (!user) return;
+    if (!user?.id) return;
 
     const cleanName = clean(user.user_metadata?.name || user.user_metadata?.full_name);
     const cacheKey = `anika_profile_synced_${user.id}`;
+    const visitKey = `anika_last_visit_${user.id}`;
     const currentHash = `${user.email}|${cleanName || ''}`;
 
+    let metadataSynced = false;
+    let visitFresh = false;
     try {
-      if (sessionStorage.getItem(cacheKey) === currentHash) {
-        return; // Profile already synced in this session
-      }
+      metadataSynced = sessionStorage.getItem(cacheKey) === currentHash;
+      const lastVisitTs = Number(localStorage.getItem(visitKey) || 0);
+      visitFresh = lastVisitTs > 0 && (Date.now() - lastVisitTs) < VISIT_THROTTLE_MS;
     } catch { }
 
-    const profilePayload = {
-      id: user.id,
-      email: user.email,
-      updated_at: new Date().toISOString(),
-    };
-    if (cleanName) {
-      profilePayload.name = cleanName;
+    if (metadataSynced && visitFresh) {
+      return; // Profile metadata and recent visit already recorded recently
     }
 
-    const { error } = await supabase
-      .from("profiles")
-      .upsert(profilePayload, {
-        onConflict: "id",
-      });
-    if (error) {
-      console.error("Profile sync failed:", error);
-    } else {
-      try {
-        sessionStorage.setItem(cacheKey, currentHash);
-      } catch { }
+    if (inflightProfileSyncs.has(user.id)) {
+      return inflightProfileSyncs.get(user.id);
     }
+
+    const syncPromise = (async () => {
+      const nowIso = new Date().toISOString();
+      const updatePayload = {
+        email: user.email,
+        updated_at: nowIso,
+      };
+      if (cleanName) {
+        updatePayload.name = cleanName;
+      }
+
+      // Use UPDATE first to satisfy existing RLS UPDATE policy (no INSERT policy needed when row exists)
+      const { data: updatedRows, error: updateError } = await supabase
+        .from("profiles")
+        .update(updatePayload)
+        .eq("id", user.id)
+        .select("id");
+
+      let syncErr = updateError;
+      if (!updateError && (!updatedRows || updatedRows.length === 0)) {
+        const { error: upsertError } = await supabase
+          .from("profiles")
+          .upsert({ id: user.id, ...updatePayload }, { onConflict: "id" });
+        syncErr = upsertError;
+      }
+
+      if (syncErr) {
+        console.error("Profile sync failed:", syncErr);
+      } else {
+        try {
+          sessionStorage.setItem(cacheKey, currentHash);
+          localStorage.setItem(visitKey, String(Date.now()));
+        } catch { }
+      }
+    })().finally(() => {
+      inflightProfileSyncs.delete(user.id);
+    });
+
+    inflightProfileSyncs.set(user.id, syncPromise);
+    return syncPromise;
   },
 }));
 

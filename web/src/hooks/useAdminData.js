@@ -296,15 +296,26 @@ export function useAdminData() {
 
   const fullOrderSource = summaryOrders.length > 0 ? summaryOrders : orders;
 
-  // Precompute customer order counts and total spent in a single O(N) pass across all orders
-  const { customerOrderCountMap, customerTotalSpentMap, orderByUserMap } = useMemo(() => {
+  // Precompute customer order counts, total spent, and latest order timestamps in a single O(N) pass across all orders
+  const { customerOrderCountMap, customerTotalSpentMap, orderByUserMap, latestOrderDateMap } = useMemo(() => {
     const countMap = new Map();
     const spentMap = new Map();
     const sampleMap = new Map();
+    const latestOrderMap = new Map();
 
     for (const order of fullOrderSource) {
-      if (order.user_id && !sampleMap.has(order.user_id)) {
-        sampleMap.set(order.user_id, order);
+      if (order.user_id) {
+        if (!sampleMap.has(order.user_id)) {
+          sampleMap.set(order.user_id, order);
+        }
+        const orderTs = order.order_date || order.created_at;
+        if (orderTs) {
+          const orderMs = new Date(orderTs).getTime();
+          const prevTs = latestOrderMap.get(order.user_id);
+          if (!Number.isNaN(orderMs) && (!prevTs || orderMs > new Date(prevTs).getTime())) {
+            latestOrderMap.set(order.user_id, orderTs);
+          }
+        }
       }
       if (!isCountableCustomerOrder(order)) continue;
       const key = getOrderCustomerKey(order);
@@ -319,6 +330,7 @@ export function useAdminData() {
       customerOrderCountMap: countMap,
       customerTotalSpentMap: spentMap,
       orderByUserMap: sampleMap,
+      latestOrderDateMap: latestOrderMap,
     };
   }, [fullOrderSource]);
 
@@ -337,9 +349,21 @@ export function useAdminData() {
       });
       const email = customer.email || sampleOrder?.customer?.email || '';
 
-      // O(1) Map lookups for count and spent
+      // O(1) Map lookups for count, spent, and latest visit timestamp
       const orderCount = customerOrderCountMap.get(`user:${customer.id}`) || 0;
       const totalSpent = customerTotalSpentMap.get(customer.id) || 0;
+      const recentVisitAt = [
+        customer.last_visit_at,
+        customer.updated_at,
+        latestOrderDateMap.get(customer.id),
+        customer.created_at,
+      ].reduce((latest, candidate) => {
+        if (!candidate) return latest;
+        const candidateMs = new Date(candidate).getTime();
+        if (Number.isNaN(candidateMs)) return latest;
+        if (!latest) return candidate;
+        return candidateMs > new Date(latest).getTime() ? candidate : latest;
+      }, null);
 
       return {
         ...customer,
@@ -348,9 +372,10 @@ export function useAdminData() {
         phone,
         orderCount,
         totalSpent,
+        recentVisitAt,
       };
     });
-  }, [orderByUserMap, customerOrderCountMap, customerTotalSpentMap]);
+  }, [orderByUserMap, customerOrderCountMap, customerTotalSpentMap, latestOrderDateMap]);
 
   const aggregatedCustomers = useMemo(() => enrichCustomerList(customers), [customers, enrichCustomerList]);
   const aggregatedPagedCustomers = useMemo(() => enrichCustomerList(pagedCustomers), [pagedCustomers, enrichCustomerList]);
