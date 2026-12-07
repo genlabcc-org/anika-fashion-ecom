@@ -159,7 +159,7 @@
   color: rgba(255, 255, 255, 0.8);
 }
 
-.phone-time{
+.phone-time {
   font-size: 12px;
   font-weight: 500px;
   color: rgba(255, 255, 255, 0.8);
@@ -169,6 +169,7 @@
 .footer-bottom {
   border-top: 1px solid rgba(255, 255, 255, 0.1);
   padding-top: 30px;
+  padding-bottom: 6px;
   width: 100%;
 }
 
@@ -199,6 +200,23 @@
 
 .dot-sep {
   color: rgba(255, 255, 255, 0.4);
+}
+
+.developed-by {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.genlab-logo {
+  height: 26px;
+  width: auto;
+  display: block;
+  object-fit: contain;
+  transform: translateY(12px);
 }
 
 /* 📱 Mobile Responsiveness */

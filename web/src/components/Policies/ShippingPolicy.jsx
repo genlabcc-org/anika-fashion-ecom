@@ -84,7 +84,7 @@ export default function ShippingPolicy() {
           <p className="policy-p">We deliver your orders through:</p>
           <ul className="policy-list">
             <li>Franch Express</li>
-            <li>Indian Post</li>
+            <li>Indian Post</li> 
             <li>ST Courier</li>
           </ul>
           <p className="policy-p">

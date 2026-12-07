@@ -6,6 +6,7 @@ import LogoImg from "../assets/footer/logo.svg";
 import WhatsappIcon from '../assets/footer/whatsapp.svg';
 import InstagramIcon from '../assets/footer/instagram.svg';
 import FacebookIcon from '../assets/footer/facebook.svg';
+import GenlabLogo from '../assets/footer/GenLab White Logo.png';
 
 const SiteFooter = () => {
   return (
@@ -86,6 +87,10 @@ const SiteFooter = () => {
         <div className="footer-bottom">
           <div className="bottom-content">
             <p className="copyright-text">© 2026 Anika Jewellery · All rights reserved</p>
+            <div className="developed-by">
+              <span>Developed by</span>
+              <img src={GenlabLogo} alt="GenLab - The Gen Z Creators' Space" className="genlab-logo" />
+            </div>
             <div className="legal-links">
               <a href="/Privacy">Privacy Policy</a>
               <span className="dot-sep">·</span>
