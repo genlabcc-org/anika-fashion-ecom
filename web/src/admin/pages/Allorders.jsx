@@ -302,9 +302,13 @@ const AllOrders = ({
     if (!hasActiveFilters && activeTab === "all") return orders;
     const map = new Map();
     statsSource.forEach((o) => map.set(o.id, o));
-    orders.forEach((o) => map.set(o.id, o));
     searchedOrders.forEach((o) => {
-      if (!map.has(o.id)) map.set(o.id, o);
+      const existing = map.get(o.id);
+      map.set(o.id, existing ? { ...existing, ...o } : o);
+    });
+    orders.forEach((o) => {
+      const existing = map.get(o.id);
+      map.set(o.id, existing ? { ...existing, ...o } : o);
     });
     return Array.from(map.values()).sort(
       (a, b) => new Date(b.order_date || 0).getTime() - new Date(a.order_date || 0).getTime()
