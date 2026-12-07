@@ -50,7 +50,8 @@ export const orderService = {
         const { data: allItems } = await supabase
           .from('order_items')
           .select('id, order_id, product_id, product_name, quantity, price, size, color, image_url')
-          .in('order_id', orderIds);
+          .in('order_id', orderIds)
+          .order('id', { ascending: true });
         if (allItems && allItems.length > 0) {
           const itemsByOrderId = {};
           allItems.forEach((item) => {
@@ -185,7 +186,8 @@ export const orderService = {
         const { data: allItems } = await supabase
           .from('order_items')
           .select('*')
-          .in('order_id', orderIds);
+          .in('order_id', orderIds)
+          .order('id', { ascending: true });
 
         if (allItems && allItems.length > 0) {
           const itemsByOrderId = {};
@@ -282,7 +284,8 @@ export const orderService = {
         const { data: allItems } = await supabase
           .from('order_items')
           .select('*')
-          .in('order_id', orderIds);
+          .in('order_id', orderIds)
+          .order('id', { ascending: true });
 
         if (allItems && allItems.length > 0) {
           const itemsByOrderId = {};
@@ -337,7 +340,8 @@ export const orderService = {
           const { data: allItems } = await supabase
             .from('order_items')
             .select('*')
-            .in('order_id', chunkIds);
+            .in('order_id', chunkIds)
+            .order('id', { ascending: true });
           if (allItems && allItems.length > 0) {
             allItems.forEach((item) => {
               if (!itemsByOrderId[item.order_id]) itemsByOrderId[item.order_id] = [];
@@ -686,7 +690,8 @@ export const orderService = {
         const { data: items } = await supabase
           .from('order_items')
           .select('*')
-          .eq('order_id', orderId);
+          .eq('order_id', orderId)
+          .order('id', { ascending: true });
         if (items && items.length > 0) {
           data.order_items = items;
         }

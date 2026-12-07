@@ -70,6 +70,7 @@ const OrderDetails = ({ order, onBack }) => {
   const [refundError, setRefundError] = useState("");
   const invoiceRef = useRef(null);
   const autoMarkedOrderIdRef = useRef(null);
+  const freshOrderIdRef = useRef(null);
 
   const o = currentOrder || order || {
     id: "ORD-UNKNOWN",
@@ -91,36 +92,107 @@ const OrderDetails = ({ order, onBack }) => {
   const navigate = useNavigate();
 
   useEffect(() => {
-    if (order) {
-      setCurrentOrder(order);
+    if (!order) return;
+
+    setCurrentOrder((prev) => {
+      if (!prev || prev.id !== order.id) {
+        if (freshOrderIdRef.current !== order.id) {
+          freshOrderIdRef.current = null;
+        }
+        return order;
+      }
+
+      const resolvedItems =
+        freshOrderIdRef.current === order.id
+          ? (prev.order_items && prev.order_items.length > 0 ? prev.order_items : null) ||
+            (order.order_items && order.order_items.length > 0 ? order.order_items : null)
+          : (order.order_items && order.order_items.length > 0 ? order.order_items : null) ||
+            (prev.order_items && prev.order_items.length > 0 ? prev.order_items : null);
+
+      // Keep fresh DB data fetched by getOrderById authoritative while absorbing customer enrichment.
+      if (freshOrderIdRef.current === order.id) {
+        return {
+          ...order,
+          ...prev,
+          customer: order.customer || prev.customer,
+          ...(resolvedItems ? { order_items: resolvedItems } : {}),
+        };
+      }
+
+      return {
+        ...prev,
+        ...order,
+        customer: order.customer || prev.customer,
+        ...(resolvedItems ? { order_items: resolvedItems } : {}),
+      };
+    });
+
+    if (freshOrderIdRef.current !== order.id) {
       if (order.admin_notes !== undefined) {
         setAdminNote(order.admin_notes || "");
       }
       if (order.invoice_printed !== undefined) {
-        setInvoicePrinted(order.invoice_printed);
+        setInvoicePrinted(Boolean(order.invoice_printed));
       }
-      if (order.customer?.orderCount !== undefined && order.customer?.orderCount !== null) {
-        setCustomerOrderCount(order.customer.orderCount);
-      }
+    }
+    if (order.customer?.orderCount !== undefined && order.customer?.orderCount !== null) {
+      setCustomerOrderCount(order.customer.orderCount);
     }
   }, [order]);
 
-  // Refetch fresh order from DB on mount so stale localStorage doesn't hide updated refund status
+  // Refetch fresh order from DB on mount so stale localStorage doesn't hide updated order/item details
   useEffect(() => {
     const orderId = order?.id;
     if (!orderId) return;
+    let isCurrent = true;
 
     orderService.getOrderById(orderId).then((fresh) => {
-      if (fresh) {
-        setCurrentOrder((prev) => ({ ...(prev || order || {}), ...fresh }));
-        if (fresh.admin_notes !== undefined) {
-          setAdminNote(fresh.admin_notes || "");
-        }
+      if (!isCurrent || !fresh) return;
+      freshOrderIdRef.current = fresh.id;
+
+      setCurrentOrder((prev) => {
+        const base = prev && prev.id === orderId ? prev : (order || {});
+        const resolvedItems =
+          (fresh.order_items && fresh.order_items.length > 0 ? fresh.order_items : null) ||
+          (base.order_items && base.order_items.length > 0 ? base.order_items : null);
+
+        return {
+          ...base,
+          ...fresh,
+          customer: base.customer || fresh.customer,
+          ...(resolvedItems ? { order_items: resolvedItems } : {}),
+        };
+      });
+
+      if (fresh.admin_notes !== undefined) {
+        setAdminNote(fresh.admin_notes || "");
+      }
+      if (fresh.invoice_printed !== undefined) {
+        setInvoicePrinted(Boolean(fresh.invoice_printed));
+      }
+      if (typeof setSelectedAdminOrder === "function") {
+        setSelectedAdminOrder((prev) => {
+          if (!prev || prev.id !== fresh.id) return prev;
+          const resolvedItems =
+            (fresh.order_items && fresh.order_items.length > 0 ? fresh.order_items : null) ||
+            (prev.order_items && prev.order_items.length > 0 ? prev.order_items : null);
+
+          return {
+            ...prev,
+            ...fresh,
+            customer: prev.customer || fresh.customer,
+            ...(resolvedItems ? { order_items: resolvedItems } : {}),
+          };
+        });
       }
     }).catch((err) => {
       console.warn("Could not refetch fresh order details:", err);
     });
-  }, [order?.id]);
+
+    return () => {
+      isCurrent = false;
+    };
+  }, [order?.id, setSelectedAdminOrder]);
 
   // Auto-sync order status in DB if order has tracking/AWB but status is still "Paid" or unfulfilled
   useEffect(() => {
@@ -408,6 +480,7 @@ const OrderDetails = ({ order, onBack }) => {
     try {
       setSavingNote(true);
       await orderService.updateOrderNote(o.id, adminNote);
+      setCurrentOrder((prev) => (prev ? { ...prev, admin_notes: adminNote } : prev));
       if (typeof updateOrderInList === "function") updateOrderInList(o.id, { admin_notes: adminNote });
       showToast("Note saved successfully!", "success");
     } catch (err) {
@@ -426,6 +499,7 @@ const OrderDetails = ({ order, onBack }) => {
       // Mark as printed in Supabase
       await orderService.markInvoicePrinted(o.id);
       setInvoicePrinted(true);
+      setCurrentOrder((prev) => (prev ? { ...prev, invoice_printed: true } : prev));
       if (typeof updateOrderInList === "function") updateOrderInList(o.id, { invoice_printed: true });
       showToast("Invoice printed successfully!", "success");
     } catch (err) {
@@ -438,19 +512,16 @@ const OrderDetails = ({ order, onBack }) => {
   const fetchFreshOrder = async () => {
     if (!o?.id) return;
     try {
-      const { data: refreshedOrder, error } = await supabase
-        .from("orders")
-        .select("*")
-        .eq("id", o.id)
-        .single();
-      if (!error && refreshedOrder) {
-        const { data: items } = await supabase
-          .from("order_items")
-          .select("*")
-          .eq("order_id", o.id);
-        const fullOrder = { ...refreshedOrder, order_items: items || [] };
-        setCurrentOrder(fullOrder);
-        if (setSelectedAdminOrder) setSelectedAdminOrder(fullOrder);
+      const refreshedOrder = await orderService.getOrderById(o.id);
+      if (refreshedOrder) {
+        freshOrderIdRef.current = refreshedOrder.id;
+        const baseCustomer = currentOrder?.customer || order?.customer;
+        const fullOrder = {
+          ...refreshedOrder,
+          ...(baseCustomer && !refreshedOrder.customer ? { customer: baseCustomer } : {}),
+        };
+        setCurrentOrder((prev) => ({ ...(prev || {}), ...fullOrder }));
+        if (setSelectedAdminOrder) setSelectedAdminOrder((prev) => ({ ...(prev || {}), ...fullOrder }));
         if (typeof updateOrderInList === "function") updateOrderInList(o.id, fullOrder);
         return fullOrder;
       }

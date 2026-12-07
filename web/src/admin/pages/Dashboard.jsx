@@ -687,12 +687,23 @@ const Dashboard = () => {
 
   const selectedOrderObj = useMemo(() => {
     if (!selectedOrder) return null;
-    return (
-      orders.find((o) => o.id === selectedOrder.id) ||
-      (allOrders || []).find((o) => o.id === selectedOrder.id) ||
-      searchedOrders.find((o) => o.id === selectedOrder.id) ||
-      selectedOrder
-    );
+    const fromBatch = orders.find((o) => o.id === selectedOrder.id);
+    const fromSearched = searchedOrders.find((o) => o.id === selectedOrder.id);
+    const fromSummary = (allOrders || []).find((o) => o.id === selectedOrder.id);
+    const matched = fromBatch || fromSearched || fromSummary;
+    if (!matched) return selectedOrder;
+
+    // getOrdersSummary() omits order_items; avoid overwriting loaded items on reload or older orders
+    const resolvedItems =
+      (fromBatch?.order_items?.length ? fromBatch.order_items : null) ||
+      (fromSearched?.order_items?.length ? fromSearched.order_items : null) ||
+      (selectedOrder?.order_items?.length ? selectedOrder.order_items : null);
+
+    return {
+      ...selectedOrder,
+      ...matched,
+      ...(resolvedItems ? { order_items: resolvedItems } : {}),
+    };
   }, [selectedOrder, orders, allOrders, searchedOrders]);
 
   // Realtime subscription for admin new orders badge
