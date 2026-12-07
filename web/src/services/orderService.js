@@ -1,11 +1,16 @@
 import { supabase } from '../lib/supabase';
 import { resolveCustomerName } from '../utils/customerName';
 import { formatISTDateTime } from '../utils/exportUtils';
+import { isFromShopCourier } from '../utils/orderUtils';
 
 export const getCourierTrackingUrl = (awb, courierName) => {
   if (!awb) return '';
   const cleanAwb = String(awb).trim();
   const rawCourier = String(courierName || 'franch-express').toLowerCase().trim();
+
+  if (isFromShopCourier(rawCourier)) {
+    return '';
+  }
 
   // 1. ST Courier -> official direct ST Courier tracking link
   if (rawCourier.includes('st courier') || rawCourier.includes('stcourier') || /(^|\s|[^a-z])st(\s|$|[^a-z])/i.test(rawCourier)) {
@@ -584,6 +589,39 @@ export const orderService = {
       status: 'Delivered',
       delivered_at: deliveredAt,
       delivery_status: 'Delivered',
+    };
+    const { data, error } = await supabase
+      .from('orders')
+      .update(updates)
+      .eq('id', orderId)
+      .select()
+      .single();
+    if (error) throw error;
+    return data;
+  },
+
+  /**
+   * Marks a website order as collected directly From Shop and Delivered.
+   * Clears external courier AWB/tracking URLs and marks the order packed + delivered.
+   * @param {string} orderId
+   * @param {{ packedAt?: string | null, deliveredAt?: string }} [options]
+   * @returns {Promise<any>}
+   */
+  async markShopPickupDelivered(orderId, { packedAt = null, deliveredAt = new Date().toISOString() } = {}) {
+    if (!orderId) throw new Error('Order ID is required');
+    const updates = {
+      status: 'Delivered',
+      delivered_at: deliveredAt,
+      delivery_status: 'Delivered',
+      fulfillment_type: 'manual',
+      manual_courier_name: 'From Shop',
+      courier_name: 'From Shop',
+      manual_awb: null,
+      waybill: null,
+      manual_tracking_url: null,
+      tracking_url: null,
+      is_packed: true,
+      packed_at: packedAt || deliveredAt,
     };
     const { data, error } = await supabase
       .from('orders')

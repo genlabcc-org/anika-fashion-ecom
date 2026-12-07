@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { useParams, useNavigate, useLocation } from "react-router-dom";
 import { supabase } from "../lib/supabase";
 import { orderService, getTrack123Url } from "../services/orderService";
+import { isFromShopCourier } from "../utils/orderUtils";
 import { useStore } from "../hooks/useStore";
 import Navbar from "../components/SiteHeader";
 import Footer from "../components/SiteFooter";
@@ -349,6 +350,35 @@ export default function OrderTracking() {
 
     const carrierName = order?.manual_courier_name || order?.courier_name || order?.courierName || deliveryCarrier || "";
 
+    if (isFromShopCourier(carrierName) && isDeliveredDone) {
+      return [
+        {
+          key: "placed",
+          title: "Order Placed",
+          desc: `Placed on ${orderDate}`,
+          isDone: true,
+        },
+        {
+          key: "confirmed",
+          title: "Order Confirmed",
+          desc: "Order verified for direct shop pickup",
+          isDone: true,
+        },
+        {
+          key: "shop_pickup",
+          title: "From Shop",
+          desc: "Order handed over directly at our shop",
+          isDone: true,
+        },
+        {
+          key: "delivered",
+          title: "Delivered",
+          desc: "Collected directly from shop",
+          isDone: true,
+        },
+      ];
+    }
+
     const isPickupCancelled = d.includes("pickup cancel");
 
     const steps = [
@@ -533,7 +563,9 @@ export default function OrderTracking() {
                         <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
                           {activeCourier && (
                             <div style={{ fontSize: "13.5px", color: textColor }}>
-                              <span style={{ color: isDeliveryCancelled ? "#b91c1c" : isNDR ? "#b45309" : "#64748b" }}>Courier: </span>
+                              <span style={{ color: isDeliveryCancelled ? "#b91c1c" : isNDR ? "#b45309" : "#64748b" }}>
+                                {isFromShopCourier(activeCourier) ? "Fulfillment: " : "Courier: "}
+                              </span>
                               <strong>{activeCourier}</strong>
                             </div>
                           )}

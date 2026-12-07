@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "../../lib/supabase";
 import { orderService } from "../../services/orderService";
-import { formatCustomerOrderCount } from "../../utils/orderUtils";
+import { formatCustomerOrderCount, isFromShopCourier } from "../../utils/orderUtils";
 import { getColorName } from "../../utils/colorUtils";
 
 import { useStore } from "../../hooks/useStore";
@@ -792,6 +792,36 @@ const OrderDetails = ({ order, onBack }) => {
     const isOutForDeliveryDone = d.includes("out for delivery") || d.includes("delivered") || s === "delivered";
     const isNdr = d.startsWith("ndr");
     const isDeliveredDone = ["delivered", "returned", "rto"].includes(s) || d.includes("delivered") || d.includes("returned") || d.includes("rto");
+    const isFromShop = isFromShopCourier(activeCarrier);
+
+    if (isFromShop && isDeliveredDone) {
+      return [
+        {
+          label: "Order placed",
+          date: orderPlacedDate,
+          done: true,
+          isCancelled: false
+        },
+        {
+          label: "Order confirmed",
+          date: "Verified for shop pickup",
+          done: true,
+          isCancelled: false
+        },
+        {
+          label: "Shop pickup",
+          date: "From Shop",
+          done: true,
+          isCancelled: false
+        },
+        {
+          label: "Delivered",
+          date: s === "returned" ? "Delivered to Customer" : "Collected from shop",
+          done: true,
+          isCancelled: false
+        }
+      ];
+    }
 
     const steps = [
       {
