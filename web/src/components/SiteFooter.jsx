@@ -73,10 +73,10 @@ const SiteFooter = () => {
           <div className="footer-column">
             <h3 className="section-title">Help</h3>
             <ul className="footer-list">
-              <li><a href="/" className="footer-link">Payments</a></li>
-              <li><a href="/" className="footer-link">Shipping</a></li>
-              <li><a href="/" className="footer-link">Cancellations & Returns</a></li>
-              <li><a href="/" className="footer-link">FAQ</a></li>
+              <li><a href="/payments" className="footer-link">Payments</a></li>
+              <li><a href="/shipping-policy" className="footer-link">Shipping</a></li>
+              <li><a href="/cancellations-returns" className="footer-link">Cancellations & Returns</a></li>
+              <li><a href="/faq" className="footer-link">FAQ</a></li>
             </ul>
           </div>
 

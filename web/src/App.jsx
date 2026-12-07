@@ -22,6 +22,10 @@ import Cartpage from './components/CartPage';
 
 import Terms from './components/Policies/Term';
 import Privacy from './components/Policies/Privacy';
+import Payments from './components/Policies/Payments';
+import ShippingPolicy from './components/Policies/ShippingPolicy';
+import CancellationsReturns from './components/Policies/CancellationsReturns';
+import FAQ from './components/Policies/FAQ';
 
 import AdminRoute from "./components/AdminRoute";
 import Dashboard from "./admin/pages/Dashboard";
@@ -155,6 +159,10 @@ function App() {
 
         <Route path="/terms" element={<Terms />} />
         <Route path="/privacy" element={<Privacy />} />
+        <Route path="/payments" element={<Payments />} />
+        <Route path="/shipping-policy" element={<ShippingPolicy />} />
+        <Route path="/cancellations-returns" element={<CancellationsReturns />} />
+        <Route path="/faq" element={<FAQ />} />
 
         <Route path="/cart" element={<Cartpage />} />
         <Route path="/wishlist" element={<WishlistPage />} /> {/* ← added */}
