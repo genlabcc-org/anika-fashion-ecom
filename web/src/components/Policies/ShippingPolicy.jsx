@@ -76,7 +76,7 @@ export default function ShippingPolicy() {
           <p className="policy-updated">2–3 Working Days Delivery · Order Tracking Included</p>
 
           <p className="policy-intro">
-            At Anika Fashion Store, we want your new outfit to reach you quickly and safely. Every order is
+            At Anika Fashion Store, we want your new favourite jewellery to reach you quickly and safely. Every order is
             carefully packed and shipped through trusted courier partners so it arrives in perfect condition.
           </p>
 
