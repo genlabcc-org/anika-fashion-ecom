@@ -294,6 +294,31 @@ export function useAdminData() {
     }
   };
 
+  const removeCustomerFromList = useCallback((customerId) => {
+    if (!customerId) return;
+    setCustomers((prev) => prev.filter((c) => c.id !== customerId));
+    setPagedCustomers((prev) => {
+      const existed = prev.some((c) => c.id === customerId);
+      if (existed) {
+        nextCustomerOffsetRef.current = Math.max(0, nextCustomerOffsetRef.current - 1);
+      }
+      return prev.filter((c) => c.id !== customerId);
+    });
+    setSearchedCustomers((prev) => prev.filter((c) => c.id !== customerId));
+    setTotalCustomersCount((count) => Math.max(0, count - 1));
+
+    // Remove cascaded orders belonging to the deleted customer immediately
+    setOrders((prev) => prev.filter((o) => o.user_id !== customerId));
+    setSummaryOrders((prev) => prev.filter((o) => o.user_id !== customerId));
+    setSearchedOrders((prev) => prev.filter((o) => o.user_id !== customerId));
+  }, []);
+
+  const deleteCustomer = useCallback(async (customerId) => {
+    const res = await orderService.deleteCustomer(customerId);
+    removeCustomerFromList(customerId);
+    return res;
+  }, [removeCustomerFromList]);
+
   const fullOrderSource = summaryOrders.length > 0 ? summaryOrders : orders;
 
   // Precompute customer order counts, total spent, and latest order timestamps in a single O(N) pass across all orders
@@ -500,5 +525,6 @@ export function useAdminData() {
     refetch: fetchData,
     updateOrderStatus,
     updateOrderInList,
+    deleteCustomer,
   };
 }

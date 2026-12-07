@@ -260,14 +260,14 @@ content_path = "./supabase/templates/magic_link.html"
 # content_path = "./templates/password_changed_notification.html"
 
 [auth.sms]
-# Allow/disallow new user signups via SMS to your project.
-enable_signup = false
+# Allow/disallow new user signups via SMS / WhatsApp OTP to your project.
+enable_signup = true
 # If enabled, users need to confirm their phone number before signing in.
-enable_confirmations = false
+enable_confirmations = true
 # Template for sending OTP to users
-template = "Your code is {{ .Code }}"
+template = "Your Anika verification code is {{ .Code }}"
 # Controls the minimum amount of time that must pass before sending another sms otp.
-max_frequency = "5s"
+max_frequency = "30s"
 
 # Use pre-defined map of phone number to OTP for testing.
 # [auth.sms.test_otp]
@@ -284,6 +284,12 @@ max_frequency = "5s"
 # [auth.hook.before_user_created]
 # enabled = true
 # uri = "pg-functions://postgres/auth/before-user-created-hook"
+
+# Sends phone auth OTPs via Meta WhatsApp Cloud API when configured in Supabase Auth Hooks
+# [auth.hook.send_sms]
+# enabled = true
+# uri = "https://<project-ref>.supabase.co/functions/v1/send-whatsapp-otp"
+# secrets = "env(SEND_SMS_HOOK_SECRET)"
 
 # This hook runs before a token is issued and allows you to add additional claims based on the authentication method used.
 # [auth.hook.custom_access_token]
@@ -476,6 +482,21 @@ entrypoint = "./functions/whatsapp-webhook/index.ts"
 enabled = true
 verify_jwt = false
 entrypoint = "./functions/send-whatsapp-tracking/index.ts"
+
+[functions.send-whatsapp-otp]
+enabled = true
+verify_jwt = false
+entrypoint = "./functions/send-whatsapp-otp/index.ts"
+
+[functions.whatsapp-link-auth]
+enabled = true
+verify_jwt = false
+entrypoint = "./functions/whatsapp-link-auth/index.ts"
+
+[functions.delete-customer]
+enabled = true
+verify_jwt = false
+entrypoint = "./functions/delete-customer/index.ts"
 
 
 

@@ -387,6 +387,10 @@
   white-space: nowrap;
 }
 .cd__btn:hover { opacity: .85; }
+.cd__btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
 
 .cd__btn--disable {
   background: #fef9c3;
@@ -438,6 +442,17 @@
   color: #666;
   margin-bottom: 22px;
   line-height: 1.5;
+}
+
+.cd__modal-error {
+  background: #fef2f2;
+  color: #b91c1c;
+  border: 1px solid #fecaca;
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 12.5px;
+  line-height: 1.4;
+  margin-bottom: 16px;
 }
 
 .cd__modal-btns {

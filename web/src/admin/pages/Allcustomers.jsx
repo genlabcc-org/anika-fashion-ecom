@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import Toast from "../../components/Toast";
 import ExportOrdersModal from "../components/ExportOrdersModal";
 import { useAdmin } from "../../hooks/useAdmin";
@@ -342,11 +343,21 @@ const AllCustomers = ({
   const storeIsAdmin = useStore((state) => state.isAdmin);
   const isAdmin = storeIsAdmin || adminHookStatus;
 
+  const location = useLocation();
+  const navigate = useNavigate();
   const [toast, setToast] = useState({ message: "", type: "" });
   const showToast = (message, type = "info") => {
     setToast({ message: "", type: "" });
     setTimeout(() => setToast({ message, type }), 10);
   };
+
+  useEffect(() => {
+    const msg = location.state?.toastMessage;
+    if (msg) {
+      showToast(msg, location.state?.toastType || "success");
+      navigate(location.pathname, { replace: true, state: {} });
+    }
+  }, [location.pathname, location.state, navigate]);
 
   // Full customer list for accurate KPI stats
   const statsSource = useMemo(() => {

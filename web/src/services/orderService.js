@@ -971,6 +971,40 @@ export const orderService = {
         dateTime: dateTime,
       };
     });
+  },
+
+  /**
+   * Permanently deletes a customer account and its cascaded records via the delete-customer edge function.
+   * @param {string} customerId
+   * @returns {Promise<{ success: boolean, deletedCustomerId: string }>}
+   */
+  async deleteCustomer(customerId) {
+    if (!customerId || customerId === 'UNKNOWN') {
+      throw new Error('Invalid customer ID');
+    }
+
+    const { data, error } = await supabase.functions.invoke('delete-customer', {
+      body: { customerId },
+    });
+
+    if (error) {
+      let errorMsg = error.message || 'Failed to delete customer account';
+      try {
+        if (error.context && typeof error.context.json === 'function') {
+          const errBody = await error.context.json();
+          if (errBody?.error) {
+            errorMsg = errBody.error;
+          }
+        }
+      } catch (_) {}
+      throw new Error(errorMsg);
+    }
+
+    if (!data?.success) {
+      throw new Error(data?.error || 'Failed to delete customer account');
+    }
+
+    return data;
   }
 };
 

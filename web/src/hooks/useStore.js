@@ -126,21 +126,30 @@ export const useStore = create((set, get) => ({
       set({ sessionLoading: false });
     }
 
-    // Subscribe to auth state changes
-    supabase.auth.onAuthStateChange(async (event, session) => {
+    // Subscribe to auth state changes (keep callback synchronous to avoid Supabase auth lock deadlocks)
+    supabase.auth.onAuthStateChange((event, session) => {
       // console.log('Auth event in Zustand store:', event, session?.user?.id);
       if (session) {
         const currentUser = get().user;
         if (!currentUser || currentUser.id !== session.user.id) {
-          // New sign-in (or first load) — set user and sync guest cart/wishlist
+          // New sign-in (or first load) — set user synchronously, defer DB calls outside the auth lock
           set({ session, user: session.user });
-          await get().syncCartAndWishlist(session.user.id);
-          get().syncProfileFromMetadata(session.user);
+          setTimeout(async () => {
+            try {
+              await get().syncCartAndWishlist(session.user.id);
+              get().checkAdminStatus(session.user.id);
+              await get().syncProfileFromMetadata(session.user);
+            } catch (err) {
+              console.error('Post-login store sync error:', err);
+            }
+          }, 0);
         } else {
           // Same user, but metadata may have changed (e.g. profile edit) — keep it fresh
           set({ session, user: session.user });
           if (event === 'SIGNED_IN') {
-            get().syncProfileFromMetadata(session.user);
+            setTimeout(() => {
+              get().syncProfileFromMetadata(session.user);
+            }, 0);
           }
         }
       } else {
@@ -980,9 +989,12 @@ export const useStore = create((set, get) => ({
     if (!user?.id) return;
 
     const cleanName = clean(user.user_metadata?.name || user.user_metadata?.full_name);
+    const cleanEmail = clean(user.email);
+    const rawAuthPhone = user.phone ? `+${String(user.phone).replace(/^\+/, '')}` : '';
+    const cleanPhone = clean(rawAuthPhone) || clean(user.user_metadata?.phone);
     const cacheKey = `anika_profile_synced_${user.id}`;
     const visitKey = `anika_last_visit_${user.id}`;
-    const currentHash = `${user.email}|${cleanName || ''}`;
+    const currentHash = `${cleanEmail || ''}|${cleanPhone || ''}|${cleanName || ''}`;
 
     let metadataSynced = false;
     let visitFresh = false;
@@ -1003,9 +1015,14 @@ export const useStore = create((set, get) => ({
     const syncPromise = (async () => {
       const nowIso = new Date().toISOString();
       const updatePayload = {
-        email: user.email,
         updated_at: nowIso,
       };
+      if (cleanEmail) {
+        updatePayload.email = cleanEmail;
+      }
+      if (cleanPhone) {
+        updatePayload.phone = cleanPhone;
+      }
       if (cleanName) {
         updatePayload.name = cleanName;
       }

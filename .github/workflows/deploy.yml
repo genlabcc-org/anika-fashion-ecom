@@ -282,6 +282,10 @@ jobs:
           supabase functions deploy whatsapp-webhook --no-verify-jwt --project-ref "$supabase_ref"
           echo "Deploying send-whatsapp-tracking function..."
           supabase functions deploy send-whatsapp-tracking --no-verify-jwt --project-ref "$supabase_ref"
+          echo "Deploying send-whatsapp-otp function..."
+          supabase functions deploy send-whatsapp-otp --no-verify-jwt --project-ref "$supabase_ref"
+          echo "Deploying whatsapp-link-auth function..."
+          supabase functions deploy whatsapp-link-auth --no-verify-jwt --project-ref "$supabase_ref"
 
   # deploy_storefront:
   #   name: Deploy Storefront Portal

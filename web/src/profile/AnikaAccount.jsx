@@ -98,12 +98,18 @@ export default function AnikaAccount() {
         {/* User info */}
         <div className="acct-user-section">
           <div className="acct-avatar">
-            {getUserInitials(user?.user_metadata?.name || user?.email)}
+            {getUserInitials(
+              user?.user_metadata?.name ||
+              user?.email ||
+              (user?.phone ? `+${String(user.phone).replace(/^\+/, "")}` : "")
+            )}
           </div>
           <div className="acct-user-text">
             <span className="acct-user-name">{user?.user_metadata?.name || "User"}</span>
             <span className="acct-user-meta">
-              {user?.email}&nbsp;·&nbsp;Member since{" "}
+              {user?.email || (user?.phone ? `+${String(user.phone).replace(/^\+/, "")}` : "")}
+              {(user?.email || user?.phone) ? "\u00a0·\u00a0" : ""}
+              Member since{" "}
               {user
                 ? new Date(user.created_at).toLocaleDateString("en-IN", {
                     month: "short",

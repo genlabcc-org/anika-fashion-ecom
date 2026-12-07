@@ -660,7 +660,8 @@ const Dashboard = () => {
     totalOrdersCount,
     loadMoreOrders,
     error: adminDataError,
-    updateOrderStatus: updateOrderStatusRaw
+    updateOrderStatus: updateOrderStatusRaw,
+    deleteCustomer
   } = useAdminData();
 
   const currentAdminProfile = useMemo(() => {
@@ -1256,6 +1257,17 @@ const Dashboard = () => {
     navigate("/admin/customers/detail");
   };
 
+  const handleDeleteCustomer = async (customerId) => {
+    await deleteCustomer(customerId);
+    setSelectedCustomer(null);
+    navigate("/admin/customers", {
+      state: {
+        toastMessage: "Customer account permanently deleted.",
+        toastType: "success",
+      },
+    });
+  };
+
   const goToAddBanner = () => {
     setEditingBanner(null);
     navigate("/admin/banners/add", { state: { banner: null } });
@@ -1642,7 +1654,7 @@ const Dashboard = () => {
                 onViewDetail={handleViewCustomerDetail}
               />
             } />
-            <Route path="/customers/detail" element={<CustomerDetails customer={selectedCustomerObj} onBack={() => navigate("/admin/customers")} />} />
+            <Route path="/customers/detail" element={<CustomerDetails customer={selectedCustomerObj} onBack={() => navigate("/admin/customers")} onDeleteCustomer={handleDeleteCustomer} />} />
 
             {/* Banners */}
             <Route path="/banners" element={<BannerList banners={banners} onAddBanner={goToAddBanner} onEditBanner={handleEditBanner} onDeleteBanner={handleDeleteBanner} />} />

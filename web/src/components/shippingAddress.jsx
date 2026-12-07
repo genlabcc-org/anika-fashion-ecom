@@ -159,7 +159,12 @@ export default function ShippingAddress() {
       if (session) {
         setUserId(session.user.id);
         const emailVal = session.user.email || "";
-        setForm(f => ({ ...f, email: emailVal }));
+        const phoneDigits = session.user.phone ? String(session.user.phone).replace(/\D/g, "").slice(-10) : "";
+        setForm(f => ({
+          ...f,
+          email: emailVal,
+          ...(phoneDigits && !f.mobile ? { mobile: phoneDigits } : {}),
+        }));
         fetchAddresses(emailVal);
       }
     });
