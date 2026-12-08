@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo, useRef } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { supabase } from "../lib/supabase";
 import { orderService, getTrack123Url } from "../services/orderService";
+import { isFromShopCourier } from "../utils/orderUtils";
 import { productService } from "../services/productService";
 import { useStore } from "../hooks/useStore";
 import { getUserInitials } from "../utils/avatarUtils";
@@ -627,7 +628,11 @@ export default function AnikaOrders() {
                         onClick={(e) => e.stopPropagation()}
                       >
                         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', color: textColor }}>
-                          {activeCourier && <span><strong>Courier:</strong> {activeCourier}</span>}
+                          {activeCourier && (
+                            <span>
+                              <strong>{isFromShopCourier(activeCourier) ? 'Fulfillment:' : 'Courier:'}</strong> {activeCourier}
+                            </span>
+                          )}
                           {activeAwb && (
                             <>
                               {activeCourier && <span style={{ color: boxBorder }}>·</span>}

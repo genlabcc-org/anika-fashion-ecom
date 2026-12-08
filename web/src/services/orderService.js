@@ -1,11 +1,16 @@
 import { supabase } from '../lib/supabase';
 import { resolveCustomerName } from '../utils/customerName';
 import { formatISTDateTime } from '../utils/exportUtils';
+import { isFromShopCourier } from '../utils/orderUtils';
 
 export const getCourierTrackingUrl = (awb, courierName) => {
   if (!awb) return '';
   const cleanAwb = String(awb).trim();
   const rawCourier = String(courierName || 'franch-express').toLowerCase().trim();
+
+  if (isFromShopCourier(rawCourier)) {
+    return '';
+  }
 
   // 1. ST Courier -> official direct ST Courier tracking link
   if (rawCourier.includes('st courier') || rawCourier.includes('stcourier') || /(^|\s|[^a-z])st(\s|$|[^a-z])/i.test(rawCourier)) {
@@ -50,7 +55,8 @@ export const orderService = {
         const { data: allItems } = await supabase
           .from('order_items')
           .select('id, order_id, product_id, product_name, quantity, price, size, color, image_url')
-          .in('order_id', orderIds);
+          .in('order_id', orderIds)
+          .order('id', { ascending: true });
         if (allItems && allItems.length > 0) {
           const itemsByOrderId = {};
           allItems.forEach((item) => {
@@ -185,7 +191,8 @@ export const orderService = {
         const { data: allItems } = await supabase
           .from('order_items')
           .select('*')
-          .in('order_id', orderIds);
+          .in('order_id', orderIds)
+          .order('id', { ascending: true });
 
         if (allItems && allItems.length > 0) {
           const itemsByOrderId = {};
@@ -282,7 +289,8 @@ export const orderService = {
         const { data: allItems } = await supabase
           .from('order_items')
           .select('*')
-          .in('order_id', orderIds);
+          .in('order_id', orderIds)
+          .order('id', { ascending: true });
 
         if (allItems && allItems.length > 0) {
           const itemsByOrderId = {};
@@ -337,7 +345,8 @@ export const orderService = {
           const { data: allItems } = await supabase
             .from('order_items')
             .select('*')
-            .in('order_id', chunkIds);
+            .in('order_id', chunkIds)
+            .order('id', { ascending: true });
           if (allItems && allItems.length > 0) {
             allItems.forEach((item) => {
               if (!itemsByOrderId[item.order_id]) itemsByOrderId[item.order_id] = [];
@@ -592,6 +601,39 @@ export const orderService = {
   },
 
   /**
+   * Marks a website order as collected directly From Shop and Delivered.
+   * Clears external courier AWB/tracking URLs and marks the order packed + delivered.
+   * @param {string} orderId
+   * @param {{ packedAt?: string | null, deliveredAt?: string }} [options]
+   * @returns {Promise<any>}
+   */
+  async markShopPickupDelivered(orderId, { packedAt = null, deliveredAt = new Date().toISOString() } = {}) {
+    if (!orderId) throw new Error('Order ID is required');
+    const updates = {
+      status: 'Delivered',
+      delivered_at: deliveredAt,
+      delivery_status: 'Delivered',
+      fulfillment_type: 'manual',
+      manual_courier_name: 'From Shop',
+      courier_name: 'From Shop',
+      manual_awb: null,
+      waybill: null,
+      manual_tracking_url: null,
+      tracking_url: null,
+      is_packed: true,
+      packed_at: packedAt || deliveredAt,
+    };
+    const { data, error } = await supabase
+      .from('orders')
+      .update(updates)
+      .eq('id', orderId)
+      .select()
+      .single();
+    if (error) throw error;
+    return data;
+  },
+
+  /**
    * Updates the admin note for a specific order.
    * @param {string} orderId 
    * @param {string} note 
@@ -686,7 +728,8 @@ export const orderService = {
         const { data: items } = await supabase
           .from('order_items')
           .select('*')
-          .eq('order_id', orderId);
+          .eq('order_id', orderId)
+          .order('id', { ascending: true });
         if (items && items.length > 0) {
           data.order_items = items;
         }
@@ -928,6 +971,40 @@ export const orderService = {
         dateTime: dateTime,
       };
     });
+  },
+
+  /**
+   * Permanently deletes a customer account and its cascaded records via the delete-customer edge function.
+   * @param {string} customerId
+   * @returns {Promise<{ success: boolean, deletedCustomerId: string }>}
+   */
+  async deleteCustomer(customerId) {
+    if (!customerId || customerId === 'UNKNOWN') {
+      throw new Error('Invalid customer ID');
+    }
+
+    const { data, error } = await supabase.functions.invoke('delete-customer', {
+      body: { customerId },
+    });
+
+    if (error) {
+      let errorMsg = error.message || 'Failed to delete customer account';
+      try {
+        if (error.context && typeof error.context.json === 'function') {
+          const errBody = await error.context.json();
+          if (errBody?.error) {
+            errorMsg = errBody.error;
+          }
+        }
+      } catch (_) {}
+      throw new Error(errorMsg);
+    }
+
+    if (!data?.success) {
+      throw new Error(data?.error || 'Failed to delete customer account');
+    }
+
+    return data;
   }
 };
 

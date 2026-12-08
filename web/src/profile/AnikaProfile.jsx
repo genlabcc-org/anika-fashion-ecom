@@ -82,8 +82,10 @@ export default function AnikaProfile() {
           clean(usableAddr?.full_name) ||
           "";
 
+        const authPhone = user.phone ? `+${String(user.phone).replace(/^\+/, "")}` : "";
         const resolvedPhone =
           clean(profile?.phone) ||
+          clean(authPhone) ||
           clean(user.user_metadata?.phone) ||
           clean(usableAddr?.phone_number) ||
           "";
@@ -91,7 +93,7 @@ export default function AnikaProfile() {
         const details = {
           name: resolvedName,
           phone: resolvedPhone,
-          email: user.email || "",
+          email: clean(user.email) || clean(profile?.email) || "",
           customerSince: joinedDate,
         };
 
@@ -127,7 +129,7 @@ export default function AnikaProfile() {
             id: user.id,
             name: cleanName || null,
             phone: cleanPhone || null,
-            email: user.email,
+            email: clean(user.email) || clean(customerDetails.email) || null,
             updated_at: new Date().toISOString(),
           },
           {
@@ -203,12 +205,14 @@ export default function AnikaProfile() {
           {/* User Info */}
           <div className="anika-user-info">
             <div className="anika-avatar">
-              {getUserInitials(customerDetails.name || user?.email)}
+              {getUserInitials(customerDetails.name || customerDetails.phone || user?.email)}
             </div>
             <div className="anika-user-text">
               <span className="anika-user-name">{customerDetails.name || "No name set"}</span>
               <span className="anika-user-meta">
-                {customerDetails.email} &nbsp;·&nbsp; Member since {customerDetails.customerSince}
+                {[customerDetails.email || customerDetails.phone, `Member since ${customerDetails.customerSince}`]
+                  .filter(Boolean)
+                  .join(" · ")}
               </span>
               <span className="anika-vip-badge">{orderCountStr}</span>
             </div>
@@ -272,7 +276,7 @@ export default function AnikaProfile() {
               <div className="anika-detail-row">
                 <span className="anika-detail-label">Email</span>
                 {/* email is read-only — comes from Supabase Auth */}
-                <span className="anika-detail-value">{customerDetails.email}</span>
+                <span className="anika-detail-value">{customerDetails.email || "Not added"}</span>
               </div>
               <div className="anika-detail-row">
                 <span className="anika-detail-label">Customer Since</span>

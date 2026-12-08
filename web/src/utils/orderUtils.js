@@ -105,3 +105,20 @@ export function isRevenueOrder(order) {
   return true;
 }
 
+/**
+ * Checks whether the given courier name represents an in-shop direct pickup.
+ * @param {string|null|undefined} courierName
+ * @returns {boolean}
+ */
+export function isFromShopCourier(courierName) {
+  const norm = String(courierName || '').toLowerCase().trim();
+  return (
+    norm === 'from shop' ||
+    norm === 'from-shop' ||
+    norm === 'shop' ||
+    norm.includes('from shop') ||
+    norm.includes('from-shop') ||
+    norm.includes('shop pickup')
+  );
+}
+

@@ -4,6 +4,9 @@ import { productService } from '../services/productService';
 import { SkeletonProductCard } from './ui/Skeleton';
 import './BestSellers.css';
 
+const DISPLAY_LIMIT = 8;
+const CANDIDATE_LIMIT = 24;
+
 export default function BestSellers({ onProductClick }) {
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -19,7 +22,8 @@ export default function BestSellers({ onProductClick }) {
 
     const fetchBestSellers = async () => {
       try {
-        const data = await productService.getBestSellers(8);
+        // Fetch top 24 ranked best-selling products so filtering out-of-stock still yields 8 items
+        const data = await productService.getBestSellers(CANDIDATE_LIMIT);
 
         const mapped = (data || []).map((p) => {
           const variants = p.product_variants || [];
@@ -31,8 +35,11 @@ export default function BestSellers({ onProductClick }) {
 
           const isOutOfStock = totalStock <= 0;
 
-          const sellingPrice = hasVariants
-            ? Math.min(...variants.map((v) => Number(v.price) || Infinity).filter(isFinite))
+          const variantPrices = hasVariants
+            ? variants.map((v) => Number(v.price)).filter((n) => Number.isFinite(n) && n > 0)
+            : [];
+          const sellingPrice = hasVariants && variantPrices.length > 0
+            ? Math.min(...variantPrices)
             : (Number(p.price) || 0);
 
           const mrp = hasVariants
@@ -69,6 +76,7 @@ export default function BestSellers({ onProductClick }) {
             has_variants: hasVariants,
             stock: totalStock,
             isOutOfStock,
+            totalSold: Number(p.total_sold) || 0,
             show_out_of_stock: p.show_out_of_stock !== false,
           };
         });
@@ -88,6 +96,10 @@ export default function BestSellers({ onProductClick }) {
       isMounted = false;
     };
   }, []);
+
+  const visibleProducts = products
+    .filter((p) => !p.isOutOfStock || (showOutOfStock && p.show_out_of_stock !== false))
+    .slice(0, DISPLAY_LIMIT);
 
   const handleWishlistClick = (e, product) => {
     e.stopPropagation();
@@ -114,19 +126,17 @@ export default function BestSellers({ onProductClick }) {
 
       {loading ? (
         <div className="best-sellers-grid">
-          {Array.from({ length: 8 }).map((_, i) => (
+          {Array.from({ length: DISPLAY_LIMIT }).map((_, i) => (
             <SkeletonProductCard key={i} />
           ))}
         </div>
-      ) : products.length === 0 ? (
+      ) : visibleProducts.length === 0 ? (
         <div className="best-sellers-empty">
           <p>No products available currently. Check back soon!</p>
         </div>
       ) : (
         <div className="best-sellers-grid">
-          {products
-            .filter((p) => !p.isOutOfStock || (showOutOfStock && p.show_out_of_stock !== false))
-            .map((product) => {
+          {visibleProducts.map((product) => {
             const isWishlisted = wishlistProductIds.includes(product.id);
             return (
               <article

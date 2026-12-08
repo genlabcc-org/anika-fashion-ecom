@@ -1,7 +1,7 @@
-import { useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { Link } from "react-router-dom";
+import { useState, useEffect } from "react";
+import { useNavigate, useLocation, Link } from "react-router-dom";
 import { authService } from "../services/authService";
+import AuthOtpInput from "./AuthOtpInput";
 import "./JewelryLogin.css"
 import Toast from "../components/Toast";
 import loginImg from "../assets/sign/welcome.png";
@@ -9,7 +9,10 @@ import anikalogo from "../assets/offers/logo.svg";
 import SEO from "../components/SEO";
 
 export default function JewelryLogin() {
-  const [email, setEmail] = useState("");
+  const location = useLocation();
+  const [mode, setMode] = useState(location.state?.mode || "whatsapp");
+  const [phone, setPhone] = useState(location.state?.phone || "");
+  const [email, setEmail] = useState(location.state?.email || "");
   const [loading, setLoading] = useState(false);
   const [toast, setToast] = useState({ message: "", type: "" });
   const navigate = useNavigate();
@@ -19,9 +22,61 @@ export default function JewelryLogin() {
     setTimeout(() => setToast({ message, type}), 10);
   };
 
+  useEffect(() => {
+    if (location.state?.message) {
+      showToast(location.state.message, location.state.type || "info");
+    }
+  }, [location.state]);
+
   const handleSendOTP = async () => {
     if (loading) return;
-    if (!email) {
+
+    if (mode === "whatsapp") {
+      const normalizedPhone = authService.normalizeWhatsAppPhone(phone);
+      if (!normalizedPhone) {
+        showToast("Please enter a valid 10-digit WhatsApp number.", "error");
+        return;
+      }
+
+      setLoading(true);
+      try {
+        const result = await authService.startWhatsAppOtp(phone, { allowCreate: false });
+        showToast(
+          result.flow === "link_email" && result.maskedEmail
+            ? `OTP sent on WhatsApp! Linking ${result.maskedEmail}`
+            : "OTP sent on WhatsApp!",
+          "success"
+        );
+        setTimeout(
+          () =>
+            navigate("/account/otp-verify", {
+              state: {
+                channel: "whatsapp",
+                flow: result.flow,
+                phone: result.phone,
+                maskedEmail: result.maskedEmail || "",
+              },
+            }),
+          1200
+        );
+      } catch (error) {
+        const msg = String(error?.message || "");
+        if (msg === "WHATSAPP_NOT_FOUND" || msg.toLowerCase().includes("signups not allowed")) {
+          showToast("WhatsApp number not found! Please sign up first.", "error");
+          setTimeout(
+            () => navigate("/account/signup", { state: { mode: "whatsapp", phone } }),
+            1500
+          );
+        } else {
+          showToast(msg || "Failed to send WhatsApp OTP.", "error");
+        }
+        setLoading(false);
+      }
+      return;
+    }
+
+    const cleanEmail = email.trim();
+    if (!cleanEmail) {
       showToast("Please enter your email.", "error");
       return;
     }
@@ -30,17 +85,26 @@ export default function JewelryLogin() {
 
     try {
       // Step 1 — try to send OTP only if user exists
-      await authService.signInWithOtp(email, {
+      await authService.signInWithOtp(cleanEmail, {
         shouldCreateUser: false,
       });
 
       // Step 3 — user exists → OTP sent → redirect to verify
       showToast("OTP sent to email!", "success");
-      setTimeout(() => navigate("/account/otp-verify", { state: { email } }), 1200);
+      setTimeout(
+        () =>
+          navigate("/account/otp-verify", {
+            state: { channel: "email", email: cleanEmail },
+          }),
+        1200
+      );
     } catch (error) {
       // Step 2 — user doesn't exist → redirect to signup
       showToast("Email not found! Please sign up first.", "error");
-      setTimeout(() => navigate("/account/signup"),  1500);
+      setTimeout(
+        () => navigate("/account/signup", { state: { mode: "email", email: cleanEmail } }),
+        1500
+      );
       setLoading(false);
       return; // ← stops here
     }
@@ -67,22 +131,14 @@ export default function JewelryLogin() {
 
           <h2 className="jewelry-title">Login</h2>
 
-          <label className="jewelry-label" htmlFor="email">
-            Enter Email
-          </label>
-          <input
-            id="email"
-            type="email"
-            className="jewelry-input"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !loading) {
-                handleSendOTP();
-              }
-            }}
-            placeholder=""
-            maxLength={32}
+          <AuthOtpInput
+            mode={mode}
+            onModeChange={setMode}
+            phone={phone}
+            onPhoneChange={setPhone}
+            email={email}
+            onEmailChange={setEmail}
+            onSubmit={handleSendOTP}
             disabled={loading}
           />
 
@@ -94,29 +150,11 @@ export default function JewelryLogin() {
             {loading ? (
               <span className="jewelry-btn-loading">
                 <span className="jewelry-spinner" />
-                Sending OTP...
+                {mode === "whatsapp" ? "Sending WhatsApp OTP..." : "Sending OTP..."}
               </span>
             ) : (
-              "Send OTP"
+              mode === "whatsapp" ? "Send WhatsApp OTP" : "Send OTP"
             )}
-          </button>
-
-          {/* Divider */}
-          <div className="jewelry-divider">
-            <span className="jewelry-divider-line" />
-            <span className="jewelry-divider-text">or</span>
-            <span className="jewelry-divider-line" />
-          </div>
-
-          {/* Google Sign-in */}
-          <button className="jewelry-btn-google">
-            <svg className="google-icon" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-              <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4"/>
-              <path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"/>
-              <path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l3.66-2.84z" fill="#FBBC05"/>
-              <path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"/>
-            </svg>
-            Sign in with Google
           </button>
 
           {/* Sign up link */}

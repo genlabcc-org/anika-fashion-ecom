@@ -660,7 +660,8 @@ const Dashboard = () => {
     totalOrdersCount,
     loadMoreOrders,
     error: adminDataError,
-    updateOrderStatus: updateOrderStatusRaw
+    updateOrderStatus: updateOrderStatusRaw,
+    deleteCustomer
   } = useAdminData();
 
   const currentAdminProfile = useMemo(() => {
@@ -687,12 +688,23 @@ const Dashboard = () => {
 
   const selectedOrderObj = useMemo(() => {
     if (!selectedOrder) return null;
-    return (
-      orders.find((o) => o.id === selectedOrder.id) ||
-      (allOrders || []).find((o) => o.id === selectedOrder.id) ||
-      searchedOrders.find((o) => o.id === selectedOrder.id) ||
-      selectedOrder
-    );
+    const fromBatch = orders.find((o) => o.id === selectedOrder.id);
+    const fromSearched = searchedOrders.find((o) => o.id === selectedOrder.id);
+    const fromSummary = (allOrders || []).find((o) => o.id === selectedOrder.id);
+    const matched = fromBatch || fromSearched || fromSummary;
+    if (!matched) return selectedOrder;
+
+    // getOrdersSummary() omits order_items; avoid overwriting loaded items on reload or older orders
+    const resolvedItems =
+      (fromBatch?.order_items?.length ? fromBatch.order_items : null) ||
+      (fromSearched?.order_items?.length ? fromSearched.order_items : null) ||
+      (selectedOrder?.order_items?.length ? selectedOrder.order_items : null);
+
+    return {
+      ...selectedOrder,
+      ...matched,
+      ...(resolvedItems ? { order_items: resolvedItems } : {}),
+    };
   }, [selectedOrder, orders, allOrders, searchedOrders]);
 
   // Realtime subscription for admin new orders badge
@@ -1245,6 +1257,17 @@ const Dashboard = () => {
     navigate("/admin/customers/detail");
   };
 
+  const handleDeleteCustomer = async (customerId) => {
+    await deleteCustomer(customerId);
+    setSelectedCustomer(null);
+    navigate("/admin/customers", {
+      state: {
+        toastMessage: "Customer account permanently deleted.",
+        toastType: "success",
+      },
+    });
+  };
+
   const goToAddBanner = () => {
     setEditingBanner(null);
     navigate("/admin/banners/add", { state: { banner: null } });
@@ -1631,7 +1654,7 @@ const Dashboard = () => {
                 onViewDetail={handleViewCustomerDetail}
               />
             } />
-            <Route path="/customers/detail" element={<CustomerDetails customer={selectedCustomerObj} onBack={() => navigate("/admin/customers")} />} />
+            <Route path="/customers/detail" element={<CustomerDetails customer={selectedCustomerObj} onBack={() => navigate("/admin/customers")} onDeleteCustomer={handleDeleteCustomer} />} />
 
             {/* Banners */}
             <Route path="/banners" element={<BannerList banners={banners} onAddBanner={goToAddBanner} onEditBanner={handleEditBanner} onDeleteBanner={handleDeleteBanner} />} />

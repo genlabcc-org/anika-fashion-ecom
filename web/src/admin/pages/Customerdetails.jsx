@@ -37,9 +37,11 @@ const StatusBadge = ({ status }) => {
   );
 };
 
-const CustomerDetails = ({ customer, onBack }) => {
+const CustomerDetails = ({ customer, onBack, onDeleteCustomer }) => {
   const [showDisableConfirm, setShowDisableConfirm] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm]   = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
   const [addresses, setAddresses] = useState([]);
   const [addressesLoading, setAddressesLoading] = useState(false);
   const [orders, setOrders] = useState([]);
@@ -170,6 +172,37 @@ const CustomerDetails = ({ customer, onBack }) => {
     }
     return "No phone set";
   }, [c, addresses, orders]);
+
+  const openDeleteModal = () => {
+    setDeleteError("");
+    setShowDeleteConfirm(true);
+  };
+
+  const handleConfirmDelete = async () => {
+    if (deleting) return;
+    if (!c.id || c.id === "UNKNOWN") {
+      setDeleteError("Cannot delete a placeholder record without a valid customer ID.");
+      return;
+    }
+
+    try {
+      setDeleting(true);
+      setDeleteError("");
+      if (onDeleteCustomer) {
+        await onDeleteCustomer(c.id);
+      } else {
+        await orderService.deleteCustomer(c.id);
+        useStore.getState().setSelectedAdminCustomer(null);
+        if (onBack) onBack();
+      }
+      setShowDeleteConfirm(false);
+    } catch (err) {
+      console.error("Error deleting customer account:", err);
+      setDeleteError(err?.message || "Failed to delete customer account. Please try again.");
+    } finally {
+      setDeleting(false);
+    }
+  };
 
   return (
     <div className="cd">
@@ -517,7 +550,7 @@ const CustomerDetails = ({ customer, onBack }) => {
             <button className="cd__btn cd__btn--disable" onClick={() => setShowDisableConfirm(true)}>
               Disable Account
             </button>
-            <button className="cd__btn cd__btn--delete" onClick={() => setShowDeleteConfirm(true)}>
+            <button className="cd__btn cd__btn--delete" onClick={openDeleteModal}>
               Delete Account Permanently
             </button>
           </div>
@@ -540,13 +573,34 @@ const CustomerDetails = ({ customer, onBack }) => {
 
       {/* ── Delete Confirm Modal ── */}
       {showDeleteConfirm && (
-        <div className="cd__modal-overlay" onClick={() => setShowDeleteConfirm(false)}>
+        <div className="cd__modal-overlay" onClick={() => !deleting && setShowDeleteConfirm(false)}>
           <div className="cd__modal" onClick={(e) => e.stopPropagation()}>
             <div className="cd__modal-title">Delete Account Permanently?</div>
-            <div className="cd__modal-body">This action cannot be undone. All customer data will be permanently removed.</div>
+            <div className="cd__modal-body">
+              This will permanently delete{" "}
+              <strong>{c.name && c.name !== "No name set" ? c.name : (c.email || customerPhone || "this customer")}</strong>{" "}
+              and cannot be undone. Their auth login, profile, addresses, cart, wishlist, and order history will be removed.
+            </div>
+            {deleteError && (
+              <div className="cd__modal-error" role="alert">
+                {deleteError}
+              </div>
+            )}
             <div className="cd__modal-btns">
-              <button className="cd__btn cd__btn--cancel" onClick={() => setShowDeleteConfirm(false)}>Cancel</button>
-              <button className="cd__btn cd__btn--delete" onClick={() => setShowDeleteConfirm(false)}>Delete</button>
+              <button
+                className="cd__btn cd__btn--cancel"
+                disabled={deleting}
+                onClick={() => setShowDeleteConfirm(false)}
+              >
+                Cancel
+              </button>
+              <button
+                className="cd__btn cd__btn--delete"
+                disabled={deleting}
+                onClick={handleConfirmDelete}
+              >
+                {deleting ? "Deleting..." : "Delete"}
+              </button>
             </div>
           </div>
         </div>

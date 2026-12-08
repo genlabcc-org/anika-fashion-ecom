@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { orderService, getTrack123Url } from "../../services/orderService";
 import { whatsappService } from "../../services/whatsappService";
+import { isFromShopCourier } from "../../utils/orderUtils";
 import { TbBarcode, TbScan } from "react-icons/tb";
 import { FiCamera } from "react-icons/fi";
 import BarcodeScannerModal from "./BarcodeScannerModal";
@@ -52,10 +53,24 @@ export const COURIER_OPTIONS = [
     officialUrl: "https://franchexpress.com/",
     placeholder: "e.g. 22611921496",
   },
+  {
+    id: "from-shop",
+    label: "From Shop",
+    code: "from-shop",
+    trackingUrl: () => "",
+    track123Url: () => "",
+    officialUrl: "",
+    placeholder: "",
+    isPickup: true,
+  },
 ];
 
 export const getCourierConfig = (name) => {
   const norm = String(name || "").toLowerCase().trim();
+
+  if (isFromShopCourier(norm)) {
+    return COURIER_OPTIONS.find((c) => c.id === "from-shop") || COURIER_OPTIONS[3];
+  }
 
   // 1. Check Indian Post / India Post / Speed Post first (before "st", because "post" contains "st")
   if (norm.includes("india") || norm.includes("indian") || norm.includes("speed post") || norm === "post" || norm === "indian-post") {
@@ -96,6 +111,8 @@ export default function ManualShippingCard({ order, address, onOrderUpdated, sho
   const [lastScanSource, setLastScanSource] = useState("");
 
   const selectedCourier = getCourierConfig(manualCourierName);
+  const isPickupSelected = Boolean(selectedCourier?.isPickup);
+  const isSavedFromShop = isFromShopCourier(order?.manual_courier_name || order?.courier_name);
 
   const isMobile = typeof window !== "undefined" && (
     /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent) ||
@@ -199,7 +216,7 @@ export default function ManualShippingCard({ order, address, onOrderUpdated, sho
   // Listen globally on PC for USB / Bluetooth hardware barcode scanner gun
   useHardwareBarcodeScanner({
     onScan: (code) => handleScannedBarcode(code, "hardware"),
-    enabled: isPacked && !isSaving,
+    enabled: !isPickupSelected && isPacked && !isSaving,
     playSound: false,
   });
 
@@ -434,6 +451,13 @@ export default function ManualShippingCard({ order, address, onOrderUpdated, sho
   // ── Manual / On-Demand WhatsApp Dispatch ──
   const handleResendWhatsApp = async () => {
     if (sendingWa || !order?.id) return;
+    const courierCheck = order.manual_courier_name || order.courier_name || "Franch Express";
+    if (isFromShopCourier(courierCheck)) {
+      if (typeof showToast === "function") {
+        showToast("WhatsApp courier tracking is skipped for From Shop pickup orders.", "info");
+      }
+      return;
+    }
     setSendingWa(true);
     try {
       const courier = order.manual_courier_name || order.courier_name || "Franch Express";
@@ -478,6 +502,60 @@ export default function ManualShippingCard({ order, address, onOrderUpdated, sho
     }
   };
 
+
+  // ── Stage 3 / Direct Pickup: Mark From Shop Order as Delivered ──
+  const handleMarkShopPickupDelivered = async () => {
+    if (savingAction || !order?.id || isDelivered || isCancelled || isRefunded) return;
+
+    const confirmed = window.confirm(
+      "Mark this order as Delivered (From Shop pickup)? No courier tracking will be required."
+    );
+    if (!confirmed) return;
+
+    setSavingAction("deliver");
+    try {
+      const now = new Date().toISOString();
+      const packedAt = order?.packed_at || now;
+      const updates = {
+        status: "Delivered",
+        delivered_at: now,
+        delivery_status: "Delivered",
+        fulfillment_type: "manual",
+        manual_courier_name: "From Shop",
+        courier_name: "From Shop",
+        manual_awb: null,
+        waybill: null,
+        manual_tracking_url: null,
+        tracking_url: null,
+        is_packed: true,
+        packed_at: packedAt,
+      };
+
+      await orderService.markShopPickupDelivered(order.id, {
+        packedAt,
+        deliveredAt: now,
+      });
+
+      setIsEditingTracking(false);
+      setManualAwb("");
+      setAwbError("");
+      setManualCourierName("From Shop");
+
+      if (typeof onOrderUpdated === "function") {
+        onOrderUpdated(updates);
+      }
+      if (typeof showToast === "function") {
+        showToast("Order marked as Delivered (From Shop pickup)!", "success");
+      }
+    } catch (err) {
+      console.error("Failed to mark shop pickup delivered:", err);
+      if (typeof showToast === "function") {
+        showToast("Failed to mark order as delivered: " + (err.message || err), "error");
+      }
+    } finally {
+      setSavingAction(null);
+    }
+  };
 
   // ── Stage 3: Mark as Delivered ──
   const handleMarkDelivered = async () => {
@@ -525,9 +603,9 @@ export default function ManualShippingCard({ order, address, onOrderUpdated, sho
           </svg>
           Shipping & Fulfillment
         </h2>
-        <span className="msc__badge" id="msc-fulfillment-badge">
+        <span className={`msc__badge ${isSavedFromShop ? "msc__badge--shop" : ""}`} id="msc-fulfillment-badge">
           <span className="msc__badge-dot" />
-          Manual Courier
+          {isSavedFromShop ? "From Shop" : "Manual Courier"}
         </span>
       </div>
 
@@ -684,11 +762,11 @@ export default function ManualShippingCard({ order, address, onOrderUpdated, sho
           </div>
         </div>
 
-        {/* ── STAGE 2: TRACKING BOX ── */}
+        {/* ── STAGE 2: TRACKING / FROM SHOP PICKUP ── */}
         <div
-          className={`msc__stage ${hasSavedTracking && !isEditingTracking
+          className={`msc__stage ${(hasSavedTracking || (isDelivered && isSavedFromShop)) && !isEditingTracking
             ? "msc__stage--completed"
-            : isPacked
+            : !isDelivered && !isCancelled && !isRefunded
               ? "msc__stage--active"
               : "msc__stage--locked"
             }`}
@@ -697,25 +775,46 @@ export default function ManualShippingCard({ order, address, onOrderUpdated, sho
           <div className="msc__stage-header">
             <div className="msc__stage-meta">
               <div className="msc__stage-num">
-                {hasSavedTracking ? "✓" : "2"}
+                {(hasSavedTracking || (isDelivered && isSavedFromShop)) ? "✓" : "2"}
               </div>
-              <span className="msc__stage-name">Stage 2: Courier Tracking</span>
+              <span className="msc__stage-name">
+                {(isSavedFromShop || isPickupSelected) ? "Stage 2: Shop Pickup / Courier" : "Stage 2: Courier Tracking"}
+              </span>
             </div>
             <span
-              className={`msc__stage-badge ${hasSavedTracking
+              className={`msc__stage-badge ${(hasSavedTracking || (isDelivered && isSavedFromShop))
                 ? "msc__stage-badge--done"
-                : isPacked
+                : (isPacked || isPickupSelected)
                   ? "msc__stage-badge--active"
                   : "msc__stage-badge--pending"
                 }`}
             >
-              {hasSavedTracking ? (isEditingTracking ? "Editing" : "Shipped") : isPacked ? "Ready to Ship" : "Locked"}
+              {isDelivered && isSavedFromShop
+                ? "From Shop"
+                : hasSavedTracking
+                  ? (isEditingTracking ? "Editing" : "Shipped")
+                  : isPickupSelected
+                    ? "Shop Pickup"
+                    : isPacked
+                      ? "Ready to Ship"
+                      : "Locked"}
             </span>
           </div>
 
           <div className="msc__stage-body">
-            {/* When tracking is already saved and not editing: show read-only with Edit button */}
-            {hasSavedTracking && !isEditingTracking ? (
+            {/* When completed directly via From Shop pickup */}
+            {isDelivered && isSavedFromShop && !isEditingTracking ? (
+              <div className="msc__readonly-box">
+                <div>
+                  <div style={{ fontSize: "12.5px", fontWeight: 600, color: "#15803d", marginBottom: "2px" }}>
+                    Collected From Shop (Direct Pickup)
+                  </div>
+                  <div style={{ fontSize: "12px", color: "#64748b" }}>
+                    Customer collected this order directly from the store.
+                  </div>
+                </div>
+              </div>
+            ) : hasSavedTracking && !isEditingTracking ? (
               <div>
                 <div className="msc__readonly-box">
                   <div>
@@ -839,14 +938,16 @@ export default function ManualShippingCard({ order, address, onOrderUpdated, sho
               <form onSubmit={hasSavedTracking ? handleUpdateTracking : handleSaveAndShip}>
                 <p className="msc__stage-desc">
                   {hasSavedTracking
-                    ? "Update tracking ID to correct any typos. Editing will preserve the original shipped timestamp."
-                    : "Enter the courier tracking details. Barcode scanner input is accepted with spaces automatically trimmed."}
+                    ? "Update tracking ID to correct any typos, or switch to From Shop for store pickup."
+                    : isPickupSelected
+                      ? "Customer is buying or collecting this website order directly from the shop."
+                      : "Choose a courier partner (or From Shop for in-store pickup). Barcode scanner input is accepted."}
                 </p>
 
                 <div className="msc__form-grid">
-                  <div className="msc__form-group">
+                  <div className="msc__form-group" style={isPickupSelected ? { gridColumn: "1 / -1" } : undefined}>
                     <label className="msc__label" htmlFor="msc-courier-input">
-                      Courier Partner <span style={{ color: "#dc2626" }}>*</span>
+                      Courier Partner / Fulfillment <span style={{ color: "#dc2626" }}>*</span>
                     </label>
                     <select
                       id="msc-courier-input"
@@ -856,7 +957,7 @@ export default function ManualShippingCard({ order, address, onOrderUpdated, sho
                         setManualCourierName(e.target.value);
                         if (awbError) setAwbError("");
                       }}
-                      disabled={!isPacked || isSaving}
+                      disabled={isDelivered || isCancelled || isRefunded || isSaving}
                     >
                       {COURIER_OPTIONS.map((c) => (
                         <option key={c.id} value={c.label}>
@@ -865,19 +966,26 @@ export default function ManualShippingCard({ order, address, onOrderUpdated, sho
                       ))}
                     </select>
 
-                    <div className="msc__courier-meta">
-                      <span className="msc__courier-meta-title">Official Portal:</span>
-                      <a
-                        href={selectedCourier.officialUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="msc__courier-portal-link"
-                      >
-                        {selectedCourier.label} Website ↗
-                      </a>
-                    </div>
+                    {selectedCourier.officialUrl ? (
+                      <div className="msc__courier-meta">
+                        <span className="msc__courier-meta-title">Official Portal:</span>
+                        <a
+                          href={selectedCourier.officialUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="msc__courier-portal-link"
+                        >
+                          {selectedCourier.label} Website ↗
+                        </a>
+                      </div>
+                    ) : (
+                      <div className="msc__courier-meta">
+                        <span className="msc__courier-meta-title">Direct Store Pickup · No AWB or shipping link needed</span>
+                      </div>
+                    )}
                   </div>
 
+                  {!isPickupSelected && (
                   <div className="msc__form-group">
                     <div className="msc__label-with-scanner">
                       <label className="msc__label" htmlFor="msc-awb-input">
@@ -970,49 +1078,99 @@ export default function ManualShippingCard({ order, address, onOrderUpdated, sho
                       </div>
                     )}
                   </div>
-                </div>
-
-                {!isPacked && !hasSavedTracking && (
-                  <p style={{ fontSize: "12px", color: "#b45309", margin: "0 0 10px 0" }}>
-                    ⚠️ Please mark the order as packed above to enable tracking entry.
-                  </p>
-                )}
-
-                <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", marginTop: "8px" }}>
-                  <button
-                    type="submit"
-                    id="msc-submit-tracking-btn"
-                    className="msc__btn msc__btn--primary"
-                    disabled={!isPacked || isSaving}
-                  >
-                    {isSaving && (savingAction === "ship" || savingAction === "edit") ? (
-                      <>
-                        <span className="msc__spinner" /> Saving...
-                      </>
-                    ) : hasSavedTracking ? (
-                      "Update Tracking ID"
-                    ) : (
-                      "Save & Mark as Shipped"
-                    )}
-                  </button>
-
-                  {isEditingTracking && (
-                    <button
-                      type="button"
-                      id="msc-cancel-edit-btn"
-                      className="msc__btn msc__btn--secondary"
-                      onClick={() => {
-                        setIsEditingTracking(false);
-                        setManualAwb(order.manual_awb || order.waybill || "");
-                        setManualCourierName(getCourierConfig(order.manual_courier_name || order.courier_name).label);
-                        setAwbError("");
-                      }}
-                      disabled={isSaving}
-                    >
-                      Cancel
-                    </button>
                   )}
                 </div>
+
+                {isPickupSelected ? (
+                  <div className="msc__shop-pickup-box">
+                    <p className="msc__shop-pickup-text">
+                      Customer ordered on the website and received the product directly from the shop. No courier tracking ID or shipping WhatsApp message will be sent.
+                    </p>
+                    <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+                      <button
+                        type="button"
+                        id="msc-shop-pickup-deliver-btn"
+                        className="msc__btn msc__btn--deliver"
+                        onClick={handleMarkShopPickupDelivered}
+                        disabled={isDelivered || isCancelled || isRefunded || isSaving}
+                      >
+                        {savingAction === "deliver" ? (
+                          <>
+                            <span className="msc__spinner" /> Marking as Delivered...
+                          </>
+                        ) : (
+                          <>
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                              <polyline points="20 6 9 17 4 12" />
+                            </svg>
+                            Mark as Delivered (From Shop)
+                          </>
+                        )}
+                      </button>
+
+                      {isEditingTracking && (
+                        <button
+                          type="button"
+                          id="msc-cancel-edit-btn"
+                          className="msc__btn msc__btn--secondary"
+                          onClick={() => {
+                            setIsEditingTracking(false);
+                            setManualAwb(order.manual_awb || order.waybill || "");
+                            setManualCourierName(getCourierConfig(order.manual_courier_name || order.courier_name).label);
+                            setAwbError("");
+                          }}
+                          disabled={isSaving}
+                        >
+                          Cancel
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    {!isPacked && !hasSavedTracking && (
+                      <p style={{ fontSize: "12px", color: "#b45309", margin: "0 0 10px 0" }}>
+                        ⚠️ Please mark the order as packed above to enable courier tracking entry (or choose From Shop for direct store pickup).
+                      </p>
+                    )}
+
+                    <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", marginTop: "8px" }}>
+                      <button
+                        type="submit"
+                        id="msc-submit-tracking-btn"
+                        className="msc__btn msc__btn--primary"
+                        disabled={!isPacked || isSaving}
+                      >
+                        {isSaving && (savingAction === "ship" || savingAction === "edit") ? (
+                          <>
+                            <span className="msc__spinner" /> Saving...
+                          </>
+                        ) : hasSavedTracking ? (
+                          "Update Tracking ID"
+                        ) : (
+                          "Save & Mark as Shipped"
+                        )}
+                      </button>
+
+                      {isEditingTracking && (
+                        <button
+                          type="button"
+                          id="msc-cancel-edit-btn"
+                          className="msc__btn msc__btn--secondary"
+                          onClick={() => {
+                            setIsEditingTracking(false);
+                            setManualAwb(order.manual_awb || order.waybill || "");
+                            setManualCourierName(getCourierConfig(order.manual_courier_name || order.courier_name).label);
+                            setAwbError("");
+                          }}
+                          disabled={isSaving}
+                        >
+                          Cancel
+                        </button>
+                      )}
+                    </div>
+                  </>
+                )}
               </form>
             )}
           </div>
@@ -1078,7 +1236,11 @@ export default function ManualShippingCard({ order, address, onOrderUpdated, sho
 
             {isDelivered && (
               <div style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "13px", color: "#16a34a", fontWeight: "600" }}>
-                <span>✓ Order has been safely delivered to customer.</span>
+                <span>
+                  {isSavedFromShop
+                    ? "✓ Order collected directly from shop by customer."
+                    : "✓ Order has been safely delivered to customer."}
+                </span>
                 {order?.delivered_at && (
                   <span style={{ fontSize: "12px", color: "#64748b", fontWeight: "400" }}>
                     ({formatDateTime(order.delivered_at)})
@@ -1089,7 +1251,9 @@ export default function ManualShippingCard({ order, address, onOrderUpdated, sho
 
             {!isShipped && !isDelivered && (
               <p className="msc__stage-desc">
-                Available after the order has been shipped with tracking details.
+                {isPickupSelected
+                  ? "Click \"Mark as Delivered (From Shop)\" above once the customer collects the product."
+                  : "Available after the order has been shipped with tracking details."}
               </p>
             )}
           </div>

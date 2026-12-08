@@ -484,8 +484,11 @@ export const productService = {
   },
 
   /**
-   * Retrieves best selling products for the storefront.
-   * Prioritizes featured active products, followed by the latest active items.
+   * Retrieves real best-selling active products for the storefront.
+   * Uses the `get_best_selling_product_ids` RPC to rank products by actual units sold
+   * across valid (non-cancelled, non-refunded, non-returned, non-failed) orders,
+   * preserving exact sales rank order. Only backfills remaining slots with featured/latest
+   * active products when fewer than `limit` products have recorded sales.
    * @param {number} [limit=8]
    * @returns {Promise<any[]>}
    */
@@ -501,25 +504,87 @@ export const productService = {
       image_url,
       has_variants,
       is_featured,
-      product_variants(price, compare_price, stock),
+      product_variants(price, compare_price, stock, images),
       categories!category_id(name, slug)
     `;
 
     try {
-      const { data, error } = await supabase
-        .from('products')
-        .select(SELECT_FIELDS)
-        .eq('is_active', true)
-        .order('is_featured', { ascending: false })
-        .order('created_at', { ascending: false })
-        .limit(limit);
+      let rankedProducts = [];
+      let rankedIds = [];
 
-      if (error) {
-        console.error('Error fetching best sellers:', error);
-        return [];
+      // 1. Fetch real top-selling product IDs ranked by total units sold
+      const { data: salesRank, error: rpcError } = await supabase.rpc(
+        'get_best_selling_product_ids',
+        { limit_count: limit }
+      );
+
+      if (rpcError) {
+        console.warn('get_best_selling_product_ids RPC error, falling back:', rpcError.message);
+      } else if (Array.isArray(salesRank) && salesRank.length > 0) {
+        rankedIds = salesRank
+          .map((row) => row.product_id)
+          .filter((id) => id !== null && id !== undefined);
+
+        const soldById = new Map(
+          salesRank.map((row) => [String(row.product_id), Number(row.total_sold) || 0])
+        );
+
+        if (rankedIds.length > 0) {
+          const { data: topProducts, error: productsError } = await supabase
+            .from('products')
+            .select(SELECT_FIELDS)
+            .in('product_id', rankedIds)
+            .eq('is_active', true);
+
+          if (productsError) {
+            console.error('Error fetching best-selling product details:', productsError);
+          } else if (Array.isArray(topProducts)) {
+            const productById = new Map(
+              topProducts.map((p) => [String(p.product_id), p])
+            );
+
+            // Preserve exact best-selling rank order returned by the RPC
+            rankedProducts = rankedIds
+              .map((id) => {
+                const prod = productById.get(String(id));
+                if (!prod) return null;
+                return {
+                  ...prod,
+                  total_sold: soldById.get(String(id)) || 0,
+                };
+              })
+              .filter(Boolean);
+          }
+        }
       }
 
-      return data || [];
+      // 2. Backfill remaining slots only if fewer than `limit` products have sales yet
+      const remaining = limit - rankedProducts.length;
+      if (remaining > 0) {
+        let fallbackQuery = supabase
+          .from('products')
+          .select(SELECT_FIELDS)
+          .eq('is_active', true)
+          .order('is_featured', { ascending: false })
+          .order('created_at', { ascending: false })
+          .limit(remaining);
+
+        if (rankedIds.length > 0) {
+          fallbackQuery = fallbackQuery.not('product_id', 'in', `(${rankedIds.join(',')})`);
+        }
+
+        const { data: fallbackData, error: fallbackError } = await fallbackQuery;
+        if (fallbackError) {
+          console.error('Error fetching fallback best sellers:', fallbackError);
+        } else if (Array.isArray(fallbackData) && fallbackData.length > 0) {
+          rankedProducts = [
+            ...rankedProducts,
+            ...fallbackData.map((p) => ({ ...p, total_sold: 0 })),
+          ];
+        }
+      }
+
+      return rankedProducts.slice(0, limit);
     } catch (err) {
       console.error('Failed to load best sellers:', err);
       return [];

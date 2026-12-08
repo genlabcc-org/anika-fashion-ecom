@@ -1,4 +1,5 @@
 import { supabase } from "../lib/supabase";
+import { isFromShopCourier } from "../utils/orderUtils";
 
 export const whatsappService = {
   /**
@@ -26,6 +27,14 @@ export const whatsappService = {
     const targetTrackingId = trackingId || order?.manual_awb || order?.waybill;
     const targetCourier = courierName || order?.manual_courier_name || order?.courier_name;
     const targetUrl = trackingUrl || order?.manual_tracking_url || order?.tracking_url;
+
+    if (isFromShopCourier(targetCourier)) {
+      return {
+        success: true,
+        skipped: true,
+        reason: "Shipping tracking WhatsApp is skipped for From Shop pickup orders.",
+      };
+    }
 
     if (!targetOrderId || !targetTrackingId) {
       return {
