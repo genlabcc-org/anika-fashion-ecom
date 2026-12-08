@@ -166,27 +166,33 @@
   padding-top: 5px;
 }
 
-.footer-bottom {
+.footer-parent .footer-bottom {
   border-top: 1px solid rgba(255, 255, 255, 0.1);
   padding-top: 30px;
-  padding-bottom: 6px;
+  display: block;
   width: 100%;
 }
 
-.bottom-content {
-  display: flex;
-  justify-content: space-between;
+.footer-parent .bottom-content {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
   align-items: center;
   font-size: 13px;
   color: rgba(255, 255, 255, 0.7);
-  flex-wrap: wrap;
-  gap: 12px;
+  gap: 16px;
 }
 
-.legal-links {
+.footer-parent .copyright-text {
+  justify-self: start;
+  margin: 0;
+}
+
+.footer-parent .legal-links {
   display: flex;
   align-items: center;
   gap: 8px;
+  justify-self: end;
 }
 
 .legal-links a {
@@ -202,21 +208,22 @@
   color: rgba(255, 255, 255, 0.4);
 }
 
-.developed-by {
+.footer-parent .developed-by {
   display: flex;
   align-items: center;
   justify-content: center;
+  justify-self: center;
   gap: 8px;
   font-size: 13px;
   color: rgba(255, 255, 255, 0.85);
 }
 
-.genlab-logo {
-  height: 26px;
+.footer-parent .developed-by .genlab-logo {
+  height: 30px;
   width: auto;
   display: block;
   object-fit: contain;
-  transform: translateY(12px);
+  border-radius: 0 !important;
 }
 
 /* 📱 Mobile Responsiveness */
@@ -304,9 +311,16 @@
     margin-bottom: 8px;
   }
 
-  .bottom-content {
+  .footer-parent .bottom-content {
+    display: flex;
     flex-direction: column;
     gap: 15px;
     text-align: center;
+  }
+
+  .footer-parent .copyright-text,
+  .footer-parent .legal-links,
+  .footer-parent .developed-by {
+    justify-self: center;
   }
 }

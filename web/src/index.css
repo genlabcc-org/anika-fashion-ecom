@@ -14,6 +14,6 @@ code {
 }
 
 /* Global Image Styles */
-img:not(.logo-img):not(.search-icon) {
+img:not(.logo-img):not(.search-icon):not(.genlab-logo) {
   border-radius: 10px;
 }
