@@ -216,6 +216,13 @@
   gap: 8px;
   font-size: 13px;
   color: rgba(255, 255, 255, 0.85);
+  text-decoration: none;
+  transition: opacity 0.2s, color 0.2s;
+}
+
+.footer-parent .developed-by:hover {
+  color: #fff;
+  opacity: 0.9;
 }
 
 .footer-parent .developed-by .genlab-logo {

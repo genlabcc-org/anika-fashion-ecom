@@ -87,10 +87,16 @@ const SiteFooter = () => {
         <div className="footer-bottom">
           <div className="bottom-content">
             <p className="copyright-text">© 2026 Anika Jewellery · All rights reserved</p>
-            <div className="developed-by">
+            <a
+              href="https://www.genlab.cc/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="developed-by"
+              aria-label="Developed by GenLab"
+            >
               <span>Developed by</span>
               <img src={GenlabLogo} alt="GenLab - The Gen Z Creators' Space" className="genlab-logo" />
-            </div>
+            </a>
             <div className="legal-links">
               <a href="/Privacy">Privacy Policy</a>
               <span className="dot-sep">·</span>
