@@ -24,6 +24,7 @@ export default function NewArrivals({ onProductClick }) {
           .select(`
             product_id,
             name,
+            description,
             price,
             compare_price,
             discount_price,
@@ -84,6 +85,8 @@ export default function NewArrivals({ onProductClick }) {
             id: p.product_id,
             productId: p.product_id,
             name: p.name,
+            desc: p.description || '',
+            description: p.description || '',
             img,
             images: Array.isArray(p.images) && p.images.length > 0 ? p.images : (p.image_url ? [p.image_url] : []),
             category: categoryName,

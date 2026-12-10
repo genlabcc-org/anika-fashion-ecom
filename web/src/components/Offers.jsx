@@ -34,6 +34,7 @@ export default function Offers({ onProductClick }) {
             .select(`
               product_id,
               name,
+              description,
               price,
               compare_price,
               discount_price,
@@ -57,6 +58,7 @@ export default function Offers({ onProductClick }) {
             .select(`
               product_id,
               name,
+              description,
               price,
               compare_price,
               discount_price,
@@ -98,6 +100,8 @@ export default function Offers({ onProductClick }) {
             img: p.images?.[0] || p.image_url || '',
             images: Array.isArray(p.images) && p.images.length > 0 ? p.images : (p.image_url ? [p.image_url] : []),
             name: p.name,
+            desc: p.description || '',
+            description: p.description || '',
             category: p.categories?.name || 'Toe Rings',
             price: sellingPrice ? `₹${sellingPrice.toLocaleString('en-IN')}` : '',
             original: mrp && mrp > sellingPrice ? `₹${mrp.toLocaleString('en-IN')}` : '',

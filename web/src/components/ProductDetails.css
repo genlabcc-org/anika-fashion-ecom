@@ -854,7 +854,13 @@ button {
   font-weight: 600;
   color: var(--text);
   text-align: left;
+  cursor: pointer;
+  list-style: none;
   transition: background 0.15s;
+}
+
+.pp-acc-head::-webkit-details-marker {
+  display: none;
 }
 
 .pp-acc-head:hover {
@@ -884,7 +890,8 @@ button {
   flex-shrink: 0;
 }
 
-.pp-chev.open {
+.pp-chev.open,
+details.pp-acc-item[open] > .pp-acc-head .pp-chev {
   transform: rotate(180deg);
 }
 
@@ -896,6 +903,11 @@ button {
   display: flex;
   flex-direction: column;
   gap: 14px;
+}
+
+.pp-desc-para {
+  margin: 0;
+  white-space: pre-line;
 }
 
 .pp-info-tbl {

@@ -284,7 +284,8 @@ export const useStore = create((set, get) => ({
           img: firstVariantImage || p.image_url || (p.images && p.images[0]) || '/src/assets/cart/bangle1.webp',
           images: productImgs,
           name: p.name,
-          desc: p.description,
+          desc: p.description || '',
+          description: p.description || '',
           price: sellingPrice,
           compare_price: mrp,
           sizes: p.sizes || variants.map(v => v.size).filter(Boolean),
@@ -312,7 +313,7 @@ export const useStore = create((set, get) => ({
     }
   },
 
-  invalidateProductsCache: () => set({ products: {} }),
+  invalidateProductsCache: () => set({ products: {}, productDetails: {} }),
 
   fetchStoreSettings: async () => {
     try {
@@ -337,7 +338,10 @@ export const useStore = create((set, get) => ({
   loadProductById: async (productId) => {
     // If we have fresh productDetails AND already have name/desc, skip DB query
     const cachedDetails = get().productDetails[productId];
-    const isFresh = cachedDetails?.base && (Date.now() - cachedDetails.cachedAt < PD_TTL_MS);
+    const isFresh =
+      cachedDetails?.base &&
+      Object.prototype.hasOwnProperty.call(cachedDetails.base, 'description') &&
+      (Date.now() - cachedDetails.cachedAt < PD_TTL_MS);
     const sel = get().selectedProduct;
     const sameSel = String(sel?.productId || sel?.id) === String(productId);
 
@@ -350,10 +354,13 @@ export const useStore = create((set, get) => ({
     }
 
     if (isFresh && existingMeta?.name) {
+      const resolvedDesc = cachedDetails.base?.description ?? existingMeta.description ?? existingMeta.desc ?? '';
       const product = {
         ...existingMeta,
         id: productId,
         productId,
+        desc: resolvedDesc,
+        description: resolvedDesc,
         img: cachedDetails.images[0] || existingMeta.img,
         images: cachedDetails.images,
         has_variants: cachedDetails.base.has_variants,
@@ -383,7 +390,8 @@ export const useStore = create((set, get) => ({
       id: data.product_id,
       productId: data.product_id,
       name: data.name,
-      desc: data.description,
+      desc: data.description || '',
+      description: data.description || '',
       category: data.categories?.name,
       price: hasVariants ? Math.min(...prices) : Number(data.price) || 0,
       compare_price: hasVariants
@@ -403,8 +411,13 @@ export const useStore = create((set, get) => ({
     if (!productId) return null;
     const cached = get().productDetails[productId];
 
-    // Cache hit only if within TTL and price/stock (base) is present
-    if (!force && cached?.base && (Date.now() - cached.cachedAt < PD_TTL_MS)) {
+    // Cache hit only if within TTL and price/stock/description (base) is present
+    if (
+      !force &&
+      cached?.base &&
+      Object.prototype.hasOwnProperty.call(cached.base, 'description') &&
+      (Date.now() - cached.cachedAt < PD_TTL_MS)
+    ) {
       return cached;
     }
 
@@ -417,7 +430,7 @@ export const useStore = create((set, get) => ({
       try {
         const { data, error } = await supabase
           .from('products')
-          .select(`images, image_url, price, compare_price, sku, stock, stock_alert, sizes, colors, has_variants,
+          .select(`description, images, image_url, price, compare_price, sku, stock, stock_alert, sizes, colors, has_variants,
                    product_variants(variant_id, sku, size, color, price, compare_price, stock, stock_alert, images, is_active, created_at)`)
           .eq('product_id', productId)
           .maybeSingle();
@@ -439,6 +452,7 @@ export const useStore = create((set, get) => ({
           .sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
 
         const baseData = {
+          description: data.description ?? '',
           price: data.price,
           compare_price: data.compare_price,
           sku: data.sku,

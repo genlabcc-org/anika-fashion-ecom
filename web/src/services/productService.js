@@ -105,7 +105,7 @@ export const productService = {
   async getProducts() {
     const { data, error } = await supabase
       .from('products')
-      .select('product_id, name, price, compare_price, stock, sku, image_url, images, is_active, has_variants, category_id, category_ids, subcategory_id, categories!category_id(name), subcategories(name), product_variants(variant_id, price, compare_price, stock, sku, color, size, images)')
+      .select('product_id, name, description, price, compare_price, stock, stock_alert, sku, sizes, colors, material, weight, care, image_url, images, is_active, is_featured, has_variants, category_id, category_ids, subcategory_id, categories!category_id(name), subcategories(name), product_variants(variant_id, price, compare_price, stock, sku, color, size, images)')
       .order('created_at', { ascending: false });
     if (error) throw error;
     return data;
@@ -124,7 +124,7 @@ export const productService = {
     const { data, error, count } = await supabase
       .from('products')
       .select(
-        'product_id, name, price, compare_price, stock, sku, image_url, images, is_active, has_variants, category_id, category_ids, subcategory_id, categories!category_id(name), subcategories(name), product_variants(variant_id, price, compare_price, stock, sku, color, size, images)',
+        'product_id, name, description, price, compare_price, stock, stock_alert, sku, sizes, colors, material, weight, care, image_url, images, is_active, is_featured, has_variants, category_id, category_ids, subcategory_id, categories!category_id(name), subcategories(name), product_variants(variant_id, price, compare_price, stock, sku, color, size, images)',
         { count: 'exact' }
       )
       .order('created_at', { ascending: false })
@@ -151,7 +151,7 @@ export const productService = {
     const { data, error } = await supabase
       .from('products')
       .select(
-        'product_id, name, price, compare_price, stock, sku, image_url, images, is_active, has_variants, category_id, category_ids, subcategory_id, categories!category_id(name), subcategories(name), product_variants(variant_id, price, compare_price, stock, sku, color, size, images)'
+        'product_id, name, description, price, compare_price, stock, stock_alert, sku, sizes, colors, material, weight, care, image_url, images, is_active, is_featured, has_variants, category_id, category_ids, subcategory_id, categories!category_id(name), subcategories(name), product_variants(variant_id, price, compare_price, stock, sku, color, size, images)'
       )
       .or(`name.ilike.%${safe}%,sku.ilike.%${safe}%`)
       .order('created_at', { ascending: false })
@@ -496,6 +496,7 @@ export const productService = {
     const SELECT_FIELDS = `
       product_id,
       name,
+      description,
       price,
       compare_price,
       discount_price,
@@ -601,7 +602,7 @@ export const productService = {
     if (!productIds || productIds.length === 0) return [];
     const { data, error } = await supabase
       .from('products')
-      .select('product_id, name, price, compare_price, image_url, images, stock, sizes')
+      .select('product_id, name, description, price, compare_price, image_url, images, stock, sizes')
       .in('product_id', productIds);
     if (error) throw error;
     return data || [];

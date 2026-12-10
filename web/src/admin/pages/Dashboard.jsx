@@ -1057,9 +1057,23 @@ const Dashboard = () => {
     }
   };
 
+  const syncStoreSelectedProductIfMatch = (normalized) => {
+    const store = useStore.getState();
+    const sel = store.selectedProduct;
+    if (sel && normalized?.id && String(sel.productId || sel.id) === String(normalized.id)) {
+      store.setSelectedProduct({
+        ...sel,
+        ...normalized,
+        desc: normalized.description || '',
+        description: normalized.description || '',
+      });
+    }
+  };
+
   const handlePublish = (data) => {
     useStore.getState().invalidateProductsCache?.();
     const normalized = normalizeProductRow(data);
+    syncStoreSelectedProductIfMatch(normalized);
     setProducts((p) =>
       editingProduct
         ? p.map((x) => x.id === editingProduct.id ? normalized : x)
@@ -1081,6 +1095,7 @@ const Dashboard = () => {
   const handleSaveDraft = (data) => {
     useStore.getState().invalidateProductsCache?.();
     const normalized = normalizeProductRow(data);
+    syncStoreSelectedProductIfMatch(normalized);
     setProducts((p) =>
       editingProduct
         ? p.map((x) => x.id === editingProduct.id ? normalized : x)
@@ -1139,6 +1154,7 @@ const Dashboard = () => {
   };
 
   const handleSaveMultipleProduct = ({ product, variants }) => {
+    useStore.getState().invalidateProductsCache?.();
     const matchedCategory = categories.find(c => String(c.id || c.category_id) === String(product.category_id));
     const firstWithImages = variants?.find(v => v.images?.length > 0);
     const normalized = normalizeProductRow({
@@ -1156,6 +1172,7 @@ const Dashboard = () => {
   };
 
   const handleUpdateMultipleProduct = ({ product, variants }) => {
+    useStore.getState().invalidateProductsCache?.();
     const matchedCategory = categories.find(c => String(c.id || c.category_id) === String(product.category_id));
     const firstWithImages = variants?.find(v => v.images?.length > 0);
     const normalized = normalizeProductRow({
@@ -1165,6 +1182,7 @@ const Dashboard = () => {
       image_url: product.image_url || firstWithImages?.images?.[0] || null,
       product_variants: variants || [],
     });
+    syncStoreSelectedProductIfMatch(normalized);
     setProducts((p) => p.map((x) => (x.id === normalized.id ? normalized : x)));
     setPagedProducts((p) => p.map((x) => (x.id === normalized.id ? normalized : x)));
     navigate("/admin/products");

@@ -45,6 +45,8 @@ export default function ProductSection({ onProductClick }) {
             img: p.images?.[0] || p.image_url || '',
             images: Array.isArray(p.images) && p.images.length > 0 ? p.images : (p.image_url ? [p.image_url] : []),
             name: p.name,
+            desc: p.description || '',
+            description: p.description || '',
             category: 'Bangles',
             price: sellingPrice ? `₹${sellingPrice.toLocaleString('en-IN')}` : '',
             original: mrp && mrp > sellingPrice ? `₹${mrp.toLocaleString('en-IN')}` : '',

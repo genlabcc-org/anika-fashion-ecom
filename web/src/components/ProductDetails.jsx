@@ -272,7 +272,7 @@ export default function ProductPage({ onBack }) {
   const [activeThumb, setActiveThumb] = useState(0);
   const [qty, setQty] = useState(1);
 
-  const [descOpen, setDescOpen] = useState(false);
+  const [descOpen, setDescOpen] = useState(true);
   const [addlOpen, setAddlOpen] = useState(false);
   const [deliveryOpen, setDeliveryOpen] = useState(false);
   const [returnOpen, setReturnOpen] = useState(false);
@@ -364,6 +364,7 @@ export default function ProductPage({ onBack }) {
       setSelectedSize('');
       setSizeError(false);
       setQty(1);
+      setDescOpen(true);
     }
 
     const extractSizes = (variantList, baseObj) => {
@@ -404,6 +405,7 @@ export default function ProductPage({ onBack }) {
         });
       }
       const baseData = details.base;
+      setProductPrice(baseData);
       setHasVariants(!!baseData?.has_variants);
       if (baseData?.has_variants) {
         const variantRows = details.variants || [];
@@ -414,7 +416,6 @@ export default function ProductPage({ onBack }) {
         const firstVariant = variantRows[0];
         if (isNewProduct) setSelectedColor(firstVariant?.color || '');
       } else {
-        setProductPrice(baseData);
         const sizes = extractSizes([], baseData);
         if (sizes.length > 0) {
           setSize(sizes);
@@ -496,6 +497,13 @@ export default function ProductPage({ onBack }) {
 
   const displayImage = selectedProduct?.img || selectedProduct?.image || MainBangle;
   const displayName = selectedProduct?.name || 'Antique Bangle set';
+  const rawProductDescription =
+    productPrices?.description ??
+    selectedProduct?.description ??
+    selectedProduct?.desc ??
+    '';
+  const productDescription =
+    typeof rawProductDescription === 'string' ? rawProductDescription.trim() : '';
 
   const displaySku = hasVariants
     ? (selectedVariant?.sku || variants[0]?.sku || '')
@@ -660,7 +668,6 @@ export default function ProductPage({ onBack }) {
     });
   }, [stockCount]);
 
-  const toggleDesc = useCallback(() => setDescOpen(o => !o), []);
   const toggleAddl = useCallback(() => setAddlOpen(o => !o), []);
   const toggleDelivery = () => setDeliveryOpen((prev) => !prev);
   const toggleReturn = () => setReturnOpen((prev) => !prev);
@@ -799,7 +806,7 @@ export default function ProductPage({ onBack }) {
   }
 
   const categoryNavPath = getNavPath(cat, categories);
-  const cleanDescription = (selectedProduct?.description || '')
+  const cleanDescription = productDescription
     .replace(/<[^>]*>/g, '')
     .replace(/\s+/g, ' ')
     .trim() || `${displayName} - Handcrafted luxury ${cat.toLowerCase()} jewellery from ANIKA.`;
@@ -1079,8 +1086,12 @@ export default function ProductPage({ onBack }) {
 
             {/* ── ACCORDIONS (Moved inside pp-info for desktop side-by-side) ── */}
             <div className="pp-accordions">
-              <div className="pp-acc-item">
-                <button className="pp-acc-head" onClick={toggleDesc} aria-expanded={descOpen}>
+              <details
+                className="pp-acc-item"
+                open={descOpen}
+                onToggle={(e) => setDescOpen(e.currentTarget.open)}
+              >
+                <summary className="pp-acc-head">
                   <span className='pp-acc-label'>
                     <img src={DescIcon} alt="" className="pp-acc-icon" />
                     About Product
@@ -1088,34 +1099,33 @@ export default function ProductPage({ onBack }) {
                   <svg className={`pp-chev ${descOpen ? 'open' : ''}`} width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#333" strokeWidth="2" aria-hidden="true">
                     <path d="M6 9l6 6 6-6" strokeLinecap="round" />
                   </svg>
-                </button>
-                {descOpen && (
-                  <div className='pp-acc-body'>
-                    {selectedProduct?.desc ? (
-                      selectedProduct.desc
-                        .split("\n")
-                        .filter((para) => para.trim())
-                        .map((para, i) => <p key={i}>{para}</p>)
-                    ) : (
-                      <p>No description available for this product yet.</p>
-                    )}
-                    <div className='pp-promise'>
-                      <h4 className="pp-promise-title">Our Promise to You</h4>
-                      <ul className='pp-promise-list'>
-                        <li>All our products are 100% Brand New.</li>
-                        <li>Every piece is hand checked by our team before shipping.</li>
-                        <li>What you see in photos is exactly what you get. No misleading filters or editing enhancements.</li>
-                        <li>Secure packaging to ensure damage-free delivery.</li>
-                        <li>All our products are skin friendly, made from brass/copper (except for Impon (Anti tarnished) collection).</li>
-                        <li>Dispatch time for orders: 24 hrs to 48 hrs of order confirmation; Shipping 2–3 days.</li>
-                        <li>You will get WhatsApp and e-mail updates of your order once confirmed.</li>
-                        <li>For additional images/videos: please WhatsApp <a href="tel:+919363131636">9363131636</a> (Mon–Sat, 10 AM–5 PM). Queries will be answered in order.</li>
-                      </ul>
-                    </div>
+                </summary>
+                <div className='pp-acc-body'>
+                  {productDescription ? (
+                    productDescription
+                      .split(/\r?\n/)
+                      .filter((para) => para.trim())
+                      .map((para, i) => (
+                        <p key={i} className="pp-desc-para">{para.trim()}</p>
+                      ))
+                  ) : (
+                    <p className="pp-desc-para">No description available for this product yet.</p>
+                  )}
+                  <div className='pp-promise'>
+                    <h4 className="pp-promise-title">Our Promise to You</h4>
+                    <ul className='pp-promise-list'>
+                      <li>All our products are 100% Brand New.</li>
+                      <li>Every piece is hand checked by our team before shipping.</li>
+                      <li>What you see in photos is exactly what you get. No misleading filters or editing enhancements.</li>
+                      <li>Secure packaging to ensure damage-free delivery.</li>
+                      <li>All our products are skin friendly, made from brass/copper (except for Impon (Anti tarnished) collection).</li>
+                      <li>Dispatch time for orders: 24 hrs to 48 hrs of order confirmation; Shipping 2–3 days.</li>
+                      <li>You will get WhatsApp and e-mail updates of your order once confirmed.</li>
+                      <li>For additional images/videos: please WhatsApp <a href="tel:+919363131636">9363131636</a> (Mon–Sat, 10 AM–5 PM). Queries will be answered in order.</li>
+                    </ul>
                   </div>
-                )}
-
-              </div>
+                </div>
+              </details>
 
               <div className="pp-acc-item">
                 <button className="pp-acc-head" onClick={toggleAddl} aria-expanded={addlOpen}>

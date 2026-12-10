@@ -86,6 +86,8 @@ export default function WishlistPage({ onBack }) {
       id: targetId,
       productId: targetId,
       name: item.name,
+      desc: item.desc || item.description || "",
+      description: item.description || item.desc || "",
       price: item.price,
       originalPrice: item.originalPrice,
       img: item.image,
