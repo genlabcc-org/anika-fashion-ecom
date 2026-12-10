@@ -65,14 +65,36 @@ jobs:
           cli_config_credentials_token: ${{ secrets.TF_API_TOKEN }}
 
       - name: Terraform Init
+        id: tf_init
         working-directory: terraform
         run: |
+          if ! curl -fsSL --connect-timeout 8 --max-time 12 https://app.terraform.io/.well-known/terraform.json -o /dev/null; then
+            echo "::warning::HCP Terraform (app.terraform.io) is unreachable or suspended. Skipping Terraform and falling back to Supabase Management API."
+            echo "terraform_ready=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
           for i in {1..3}; do
             echo "Running terraform init (Attempt $i of 3)..."
-            if terraform init; then
+            init_log=$(mktemp)
+            if terraform init 2>&1 | tee "$init_log"; then
+              rm -f "$init_log"
               echo "Terraform initialized successfully."
+              echo "terraform_ready=true" >> "$GITHUB_OUTPUT"
               exit 0
             fi
+            if grep -qiE "context deadline exceeded|Client\.Timeout exceeded|connection refused|no such host|502 Bad Gateway|503 Service Unavailable|504 Gateway" "$init_log"; then
+              rm -f "$init_log"
+              if [ $i -lt 3 ]; then
+                echo "Terraform init timed out or hit a backend outage. Retrying in 15 seconds..."
+                sleep 15
+                continue
+              fi
+              echo "::warning::HCP Terraform timed out after 3 attempts. Falling back to Supabase Management API."
+              echo "terraform_ready=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            rm -f "$init_log"
             if [ $i -lt 3 ]; then
               echo "Terraform init failed. Retrying in 15 seconds..."
               sleep 15
@@ -82,6 +104,7 @@ jobs:
           exit 1
 
       - name: Terraform Apply
+        if: steps.tf_init.outputs.terraform_ready == 'true'
         working-directory: terraform
         run: |
           terraform apply -auto-approve \
@@ -99,7 +122,7 @@ jobs:
 #        working-directory: terraform
 #        run: |
 #          echo "storefront_s3_bucket=$(terraform output -raw storefront_s3_bucket)" >> "$GITHUB_OUTPUT"
-#          echo "storefront_cf_dist=$(terraform output -raw storefront_cloudfront_id)" >> "$GITHUB_OUTPUT"
+#          echo "storefront_cf_dist=$(terraform output -raw storefront_cf_dist)" >> "$GITHUB_OUTPUT"
 #          echo "admin_s3_bucket=$(terraform output -raw admin_s3_bucket)" >> "$GITHUB_OUTPUT"
 #          echo "admin_cf_dist=$(terraform output -raw admin_cloudfront_id)" >> "$GITHUB_OUTPUT"
 #          echo "admin_url=$(terraform output -raw admin_url)" >> "$GITHUB_OUTPUT"
@@ -109,57 +132,147 @@ jobs:
         working-directory: terraform
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_ORGANIZATION_ID: ${{ secrets.SUPABASE_ORGANIZATION_ID }}
+          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+          TF_READY: ${{ steps.tf_init.outputs.terraform_ready }}
         run: |
-          # Get all outputs in JSON format
-          outputs=$(terraform output -json)
-          
-          # Parse values using jq
-          db_url=$(echo "$outputs" | jq -r '.db_url.value // empty')
-          anon_key=$(echo "$outputs" | jq -r '.anon_key.value // empty')
-          project_url=$(echo "$outputs" | jq -r '.project_url.value // empty')
-          project_id=$(echo "$outputs" | jq -r '.project_id.value // empty')
-          supabase_region=$(echo "$outputs" | jq -r '.supabase_region.value // empty')
-          
-          # Debug output keys if db_url is empty
-          if [ -z "$db_url" ]; then
-            echo "ERROR: db_url is empty!" >&2
-            echo "Available outputs in state:" >&2
-            echo "$outputs" | jq 'keys' >&2
-            exit 1
-          fi
-          
-          echo "::add-mask::$db_url"
-          
-          # Query Supabase API for the actual connection pooler host (IPv4-compatible)
-          echo "Fetching database pooler configuration from Supabase API..."
-          pooler_info=$(curl -s -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" "https://api.supabase.com/v1/projects/$project_id/config/database/pooler")
-          pooler_host=$(echo "$pooler_info" | jq -r '.[0].db_host // empty')
-          
-          if [ -n "$pooler_host" ]; then
-            echo "Resolved pooler host: $pooler_host"
-            # Extract password from direct db_url securely using python
-            db_pass=$(python3 -c "import urllib.parse as p; u=p.urlparse('$db_url'); print(u.password)")
-            pooler_db_url="postgresql://postgres.$project_id:$db_pass@$pooler_host:5432/postgres"
-            echo "::add-mask::$pooler_db_url"
-            resolved_db_url="$pooler_db_url"
-          else
-            echo "WARNING: Failed to resolve pooler host from API. Falling back to direct connection URL."
-            resolved_db_url="$db_url"
-          fi
-          
-          # Save all credentials to a JSON file to share via secure artifact
-          jq -n \
-            --arg url "$project_url" \
-            --arg anon "$anon_key" \
-            --arg ref "$project_id" \
-            --arg reg "$supabase_region" \
-            --arg db "$resolved_db_url" \
-            '{supabase_url: $url, supabase_anon_key: $anon, supabase_ref: $ref, supabase_region: $reg, supabase_db_url: $db}' \
-            > ../supabase_outputs.json
-          
-          echo "supabase_url=$project_url" >> "$GITHUB_OUTPUT"
-          echo "supabase_ref=$project_id" >> "$GITHUB_OUTPUT"
-          echo "supabase_region=$supabase_region" >> "$GITHUB_OUTPUT"
+          python3 - <<'PY'
+          import json
+          import os
+          import subprocess
+          import sys
+          import urllib.error
+          import urllib.parse
+          import urllib.request
+
+          tf_ready = os.environ.get("TF_READY") == "true"
+          token = os.environ.get("SUPABASE_ACCESS_TOKEN", "").strip()
+          org_id = os.environ.get("SUPABASE_ORGANIZATION_ID", "").strip()
+          configured_ref = os.environ.get("SUPABASE_PROJECT_REF", "").strip()
+          env_name = os.environ.get("ENV_NAME", "dev").strip()
+          env_db_pass = os.environ.get("DB_PASS", "")
+
+          def supabase_api_get(path):
+              req = urllib.request.Request(
+                  f"https://api.supabase.com{path}",
+                  headers={
+                      "Authorization": f"Bearer {token}",
+                      "Accept": "application/json",
+                  },
+              )
+              with urllib.request.urlopen(req, timeout=20) as resp:
+                  return json.loads(resp.read().decode("utf-8"))
+
+          project_id = ""
+          project_url = ""
+          anon_key = ""
+          supabase_region = ""
+          raw_db_url = ""
+          db_password = env_db_pass
+
+          if tf_ready:
+              tf_out = subprocess.check_output(["terraform", "output", "-json"], text=True)
+              outputs = json.loads(tf_out)
+              raw_db_url = (outputs.get("db_url") or {}).get("value") or ""
+              anon_key = (outputs.get("anon_key") or {}).get("value") or ""
+              project_url = (outputs.get("project_url") or {}).get("value") or ""
+              project_id = (outputs.get("project_id") or {}).get("value") or ""
+              supabase_region = (outputs.get("supabase_region") or {}).get("value") or ""
+              if not raw_db_url:
+                  print("ERROR: Terraform output db_url is empty! Keys:", list(outputs.keys()), file=sys.stderr)
+                  sys.exit(1)
+              parsed = urllib.parse.urlparse(raw_db_url)
+              if parsed.password:
+                  db_password = urllib.parse.unquote(parsed.password)
+          else:
+              if not token:
+                  print("ERROR: SUPABASE_ACCESS_TOKEN is required for Supabase Management API fallback.", file=sys.stderr)
+                  sys.exit(1)
+              projects = supabase_api_get("/v1/projects")
+              org_projects = [p for p in projects if not org_id or p.get("organization_id") == org_id]
+              candidates = org_projects or projects
+              matched = None
+
+              expected_name = f"anika-{env_name}"
+              if env_name == "prod":
+                  matched = (
+                      next((p for p in candidates if configured_ref and p.get("id") == configured_ref), None)
+                      or next((p for p in candidates if p.get("name") == expected_name), None)
+                      or (candidates[0] if len(candidates) == 1 else None)
+                  )
+              else:
+                  matched = next((p for p in candidates if p.get("name") == expected_name), None)
+                  if not matched and configured_ref:
+                      try:
+                          branches = supabase_api_get(f"/v1/projects/{configured_ref}/branches")
+                          branch_match = next(
+                              (b for b in branches if b.get("git_branch") == env_name),
+                              None,
+                          )
+                          if branch_match and branch_match.get("project_ref"):
+                              matched = {"id": branch_match["project_ref"], "region": branch_match.get("region", "")}
+                      except urllib.error.HTTPError:
+                          pass
+
+              if not matched or not matched.get("id"):
+                  names = [f"{p.get('name')} ({p.get('id')})" for p in candidates]
+                  print(f"ERROR: Could not resolve Supabase project for env '{env_name}'. Candidates: {names}", file=sys.stderr)
+                  sys.exit(1)
+
+              project_id = matched["id"]
+              supabase_region = matched.get("region") or ""
+              project_url = f"https://{project_id}.supabase.co"
+              raw_db_url = f"postgresql://postgres:{urllib.parse.quote(db_password, safe='')}@db.{project_id}.supabase.co:5432/postgres"
+
+              try:
+                  keys = supabase_api_get(f"/v1/projects/{project_id}/api-keys")
+                  anon_entry = (
+                      next((k for k in keys if k.get("name") == "anon"), None)
+                      or next((k for k in keys if k.get("type") == "publishable"), None)
+                  )
+                  if anon_entry:
+                      anon_key = anon_entry.get("api_key") or ""
+              except Exception as err:
+                  print(f"::warning::Failed to fetch API keys from Management API: {err}")
+
+          if raw_db_url:
+              print(f"::add-mask::{raw_db_url}")
+          if anon_key:
+              print(f"::add-mask::{anon_key}")
+
+          resolved_db_url = raw_db_url
+          try:
+              pooler_info = supabase_api_get(f"/v1/projects/{project_id}/config/database/pooler")
+              pooler_host = pooler_info[0].get("db_host") if isinstance(pooler_info, list) and pooler_info else None
+              if pooler_host:
+                  print(f"Resolved pooler host: {pooler_host}")
+                  encoded_pass = urllib.parse.quote(db_password, safe="")
+                  resolved_db_url = f"postgresql://postgres.{project_id}:{encoded_pass}@{pooler_host}:5432/postgres"
+                  print(f"::add-mask::{resolved_db_url}")
+              else:
+                  print("WARNING: Failed to resolve pooler host from API. Falling back to direct connection URL.")
+          except Exception as err:
+              print(f"WARNING: Pooler lookup failed ({err}). Falling back to direct connection URL.")
+
+          with open("../supabase_outputs.json", "w", encoding="utf-8") as f:
+              json.dump(
+                  {
+                      "supabase_url": project_url,
+                      "supabase_anon_key": anon_key,
+                      "supabase_ref": project_id,
+                      "supabase_region": supabase_region,
+                      "supabase_db_url": resolved_db_url,
+                  },
+                  f,
+              )
+
+          gh_out = os.environ.get("GITHUB_OUTPUT")
+          if gh_out:
+              with open(gh_out, "a", encoding="utf-8") as out:
+                  out.write(f"supabase_url={project_url}\n")
+                  out.write(f"supabase_ref={project_id}\n")
+                  out.write(f"supabase_region={supabase_region}\n")
+          PY
 
       - name: Upload Supabase Credentials Artifact
         uses: actions/upload-artifact@v4
@@ -286,6 +399,8 @@ jobs:
           supabase functions deploy send-whatsapp-otp --no-verify-jwt --project-ref "$supabase_ref"
           echo "Deploying whatsapp-link-auth function..."
           supabase functions deploy whatsapp-link-auth --no-verify-jwt --project-ref "$supabase_ref"
+          echo "Deploying delete-customer function..."
+          supabase functions deploy delete-customer --no-verify-jwt --project-ref "$supabase_ref"
 
   # deploy_storefront:
   #   name: Deploy Storefront Portal
