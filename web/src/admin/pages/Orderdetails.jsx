@@ -5,6 +5,7 @@ import { supabase } from "../../lib/supabase";
 import { orderService } from "../../services/orderService";
 import { formatCustomerOrderCount, isFromShopCourier } from "../../utils/orderUtils";
 import { getColorName } from "../../utils/colorUtils";
+import { getIndianShippingNumber } from "../../utils/shippingPhone";
 
 import { useStore } from "../../hooks/useStore";
 import Toast from "../../components/Toast";
@@ -423,16 +424,23 @@ const OrderDetails = ({ order, onBack }) => {
   }, [o.admin_notes]);
 
   const targetUserId = o?.user_id || o?.customer?.id || order?.user_id || order?.customer?.id;
+  const shippingNumber = getIndianShippingNumber(address?.phone_number);
 
   // 1. Fetch Shipping Address
   useEffect(() => {
-    if (!targetUserId) return;
+    setAddress(null);
+    if (!targetUserId) {
+      setAddressLoading(false);
+      return;
+    }
     let isCurrent = true;
     setAddressLoading(true);
     orderService.getAddresses(targetUserId)
       .then((data) => {
-        const defaultAddr = data.find((a) => a.is_default) || data[0];
-        if (isCurrent) setAddress(defaultAddr || null);
+        const shippingAddress = o.address_id != null
+          ? data.find((a) => String(a.address_id) === String(o.address_id))
+          : data.find((a) => a.is_default) || data[0];
+        if (isCurrent) setAddress(shippingAddress || null);
       })
       .catch((err) => {
         console.error("Error fetching shipping address:", err);
@@ -443,7 +451,7 @@ const OrderDetails = ({ order, onBack }) => {
     return () => {
       isCurrent = false;
     };
-  }, [targetUserId]);
+  }, [targetUserId, o.address_id]);
 
   // 2. Resolve Customer's Total Order Count: use precomputed count, only query Supabase (head: true) as fallback
   useEffect(() => {
@@ -1075,7 +1083,14 @@ const OrderDetails = ({ order, onBack }) => {
                 {address.address_line2 && <div>{address.address_line2}</div>}
                 <div>{address.city}, {address.state} — {address.postal_code}</div>
                 <div>{address.country}</div>
-                <div style={{ marginTop: '8px', fontWeight: '500' }}>Phone: {address.phone_number}</div>
+                <div style={{ marginTop: '8px', fontWeight: '500' }}>
+                  Phone: {shippingNumber ? (
+                    <a href={`https://wa.me/91${shippingNumber}`} target="_blank" rel="noopener noreferrer"
+                      aria-label={`Open WhatsApp chat with ${shippingNumber}`}>
+                      {shippingNumber}
+                    </a>
+                  ) : address.phone_number}
+                </div>
               </div>
             </>
           ) : (

@@ -19,6 +19,7 @@ import { getOriginalImageUrl } from '../utils/imageUtils';
 import { getNavPath } from "../services/categoryRoute";
 import SEO from "./SEO";
 import { clean, resolveCustomerName, resolveCustomerPhone } from '../utils/customerName';
+import { getIndianShippingNumber } from '../utils/shippingPhone';
 
 // Helper to dynamically load the Razorpay script
 const loadRazorpayScript = () => {
@@ -73,6 +74,7 @@ export default function ShippingAddress() {
   const [addresses, setAddresses] = useState([]);
   const [selectedId, setSelectedId] = useState(null);
   const [form, setForm] = useState(emptyForm);
+  const shippingNumber = getIndianShippingNumber(form.mobile);
   const [errors, setErrors] = useState({});
   const [toast, setToast] = useState({ message: "", type: "" });
   const [userId, setUserId] = useState(null);
@@ -159,7 +161,7 @@ export default function ShippingAddress() {
       if (session) {
         setUserId(session.user.id);
         const emailVal = session.user.email || "";
-        const phoneDigits = session.user.phone ? String(session.user.phone).replace(/\D/g, "").slice(-10) : "";
+        const phoneDigits = getIndianShippingNumber(session.user.phone);
         setForm(f => ({
           ...f,
           email: emailVal,
@@ -175,7 +177,7 @@ export default function ShippingAddress() {
     if (!form.firstName.trim()) e.firstName = "First name is required";
     if (!form.lastName.trim()) e.lastName = "Last name is required";
     if (!form.email.trim() || !/\S+@\S+\.\S+/.test(form.email)) e.email = "Valid email is required";
-    if (!form.mobile.trim() || !/^\d{10}$/.test(form.mobile.replace(/\D/g, ""))) e.mobile = "Valid 10-digit phone is required";
+    if (!shippingNumber) e.mobile = "Valid 10-digit phone is required";
     if (!form.flat.trim()) e.flat = "Address is required";
     if (!form.pinCode.trim() || !isValidPincodeRegex(form.pinCode)) {
       e.pinCode = "Valid 6-digit PIN required";
@@ -358,7 +360,7 @@ export default function ShippingAddress() {
         const inserted = await orderService.createAddress({
           user_id: currentUserId,
           full_name: fullName,
-          phone_number: form.mobile,
+          phone_number: shippingNumber,
           address_line1: form.flat,
           address_line2: form.area,
           city: form.city,
@@ -376,7 +378,7 @@ export default function ShippingAddress() {
         const selectedAddressObj = addresses.find(a => a.address_id === selectedId);
         const isModified = selectedAddressObj && (
           selectedAddressObj.full_name !== fullName ||
-          selectedAddressObj.phone_number !== form.mobile ||
+          getIndianShippingNumber(selectedAddressObj.phone_number) !== shippingNumber ||
           selectedAddressObj.address_line1 !== form.flat ||
           selectedAddressObj.address_line2 !== form.area ||
           selectedAddressObj.city !== form.city ||
@@ -387,7 +389,7 @@ export default function ShippingAddress() {
         if (isModified) {
           await orderService.updateAddress(selectedId, {
             full_name: fullName,
-            phone_number: form.mobile,
+            phone_number: shippingNumber,
             address_line1: form.flat,
             address_line2: form.area,
             city: form.city,
@@ -402,7 +404,7 @@ export default function ShippingAddress() {
                 ? {
                   ...a,
                   full_name: fullName,
-                  phone_number: form.mobile,
+                  phone_number: shippingNumber,
                   address_line1: form.flat,
                   address_line2: form.area,
                   city: form.city,
@@ -481,7 +483,7 @@ export default function ShippingAddress() {
         "N/A";
 
       const resolvedCustomerPhone =
-        clean(form.mobile) ||
+        shippingNumber ||
         clean(selectedAddress?.phone_number) ||
         clean(profile?.phone) ||
         "N/A";

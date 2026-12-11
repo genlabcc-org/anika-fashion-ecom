@@ -10,12 +10,12 @@ const json = (body: unknown, status = 200) =>
 const API_VERSION = Deno.env.get("WHATSAPP_API_VERSION") ?? "v27.0";
 
 function formatPhone(phone?: string | null): string | null {
-  if (!phone) return null;
-  let digits = String(phone).replace(/\D/g, "");
-  if (!digits) return null;
-  if (digits.length === 10) digits = `91${digits}`;
-  else if (digits.length === 11 && digits.startsWith("0")) digits = `91${digits.slice(1)}`;
-  return digits;
+  const compact = String(phone ?? "").replace(/[\s().-]/g, "");
+  const indian = /^(?:\+?91|0091|0)?([1-9]\d{9})$/.exec(compact);
+  if (indian) return `91${indian[1]}`;
+  const international = /^\+?([1-9]\d{9,14})$/.exec(compact);
+  if (!international || international[1].startsWith("91")) return null;
+  return international[1];
 }
 
 Deno.serve(async (req) => {
@@ -74,29 +74,44 @@ Deno.serve(async (req) => {
       return json({ success: true, skipped: true, reason: "Already sent" });
     }
 
-    let customerName = "";
-    let customerPhone = "";
-    if (order.address_id) {
-      const { data: addr } = await admin
-        .from("addresses")
-        .select("full_name, phone_number")
-        .eq("address_id", order.address_id)
-        .maybeSingle();
-      customerName = addr?.full_name ?? "";
-      customerPhone = addr?.phone_number ?? "";
+    let customerName = order.shipping_name || "";
+    let to = formatPhone(order.phone) ?? formatPhone(order.shipping_phone);
+    if (order.address_id != null || (order.user_id && !to)) {
+      const addresses = admin.from("addresses").select("full_name, phone_number");
+      // Older orders can lack an address link. Match the admin shipping address
+      // selection for those orders: the customer's default, then the newest.
+      const addressQuery = order.address_id != null
+        ? addresses.eq("address_id", order.address_id)
+        : addresses.eq("user_id", order.user_id)
+          .order("is_default", { ascending: false, nullsFirst: false })
+          .order("created_at", { ascending: false })
+          .limit(1);
+      const { data: addr, error } = await addressQuery.maybeSingle();
+      if (error) return json({ success: false, error: "Could not load the shipping address. Please retry." });
+      customerName = addr?.full_name || customerName;
+      to = formatPhone(addr?.phone_number) ?? to;
     }
-    customerName = (customerName || order.shipping_name || "Valued Customer").trim();
-    customerPhone = customerPhone || order.phone || order.shipping_phone || "";
 
-    const to = formatPhone(customerPhone);
+    if (!to && order.user_id) {
+      const { data: profile, error } = await admin.from("profiles")
+        .select("name, phone").eq("id", order.user_id).maybeSingle();
+      if (error) return json({ success: false, error: "Could not load the customer profile. Please retry." });
+      customerName = profile?.name || customerName;
+      to = formatPhone(profile?.phone);
+      if (!to) {
+        const { data, error: authError } = await admin.auth.admin.getUserById(order.user_id);
+        if (authError) return json({ success: false, error: "Could not load the customer account. Please retry." });
+        to = formatPhone(data.user?.phone);
+      }
+    }
     if (!to) {
-      return json({ success: false, error: "No valid customer phone number found on order or address." }, 200);
+      return json({ success: false, error: "No valid WhatsApp number found. Update the shipping address or customer profile phone and retry." });
     }
 
     // 6. Template parameters:
     // {{1}} Customer Name, {{2}} Order ID, {{3}} Courier, {{4}} Tracking No, {{5}} Link
     const params = [
-      customerName,
+      customerName.trim() || "Valued Customer",
       String(order.id ?? orderId),
       (courierName || order.manual_courier_name || "Franch Express").trim(),
       String(trackingId).trim(),
