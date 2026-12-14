@@ -66,7 +66,7 @@ const SiteFooter = () => {
               </p>
               <p className="phone-text">+91 9363631636</p>
 
-              <p className='phone-time'>Mon - Sat: 9:30 AM - 6:30 PM IST <br /> Closed on Sunday and Public Holidays </p>
+              <p className='phone-time'>Mon - Sun: 9:30 AM - 9:00 PM IST  </p>
             </div>
           </div>
 
