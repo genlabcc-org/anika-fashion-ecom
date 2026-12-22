@@ -273,11 +273,21 @@
 }
 
 .ti-val--amount {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  column-gap: 4px;
   font-size: 16px;
   font-weight: 200;
   color: #000000;
   line-height: 1.2;
   margin-top: 1px;
+}
+
+.ti-tax-note {
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 /* ── Box 5: Footer (Dashed Box) ── */
