@@ -140,7 +140,6 @@ const ThermalInvoice = React.forwardRef(({ order, address, isPreview = false }, 
         <div className="ti-meta-right">
           <div className="ti-label">PAID STATUS:</div>
           <div className="ti-val ti-val--payment">{paidStatus}</div>
-          <div className="ti-tax-note"> Inclusive of All Applicable Taxes*</div>
         </div>
       </div>
 
