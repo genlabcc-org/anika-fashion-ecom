@@ -185,6 +185,13 @@
   line-height: 1.2;
 }
 
+.ti-tax-note {
+  margin-top: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
 /* ── Box 3: Ship To Details ── */
 .ti-box--shipto {
   flex: 1;
