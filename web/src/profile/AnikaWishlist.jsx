@@ -25,10 +25,10 @@ export default function AnikaWishlist() {
   useEffect(() => {
     if (sessionLoading) return;
     if (!user){
-      navigate("/account/login");
+      navigate("/wishlist", { replace: true });
       return;
     }
-  }, [user, sessionLoading]);
+  }, [user, sessionLoading, navigate]);
 
   const handleTabClick = (tab) => {
     if (tab === "Profile") navigate("/profile");

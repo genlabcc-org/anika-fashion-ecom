@@ -73,9 +73,10 @@ export default function CartPage() {
 
   const moveToWishlist = async () => {
     const moved = cartItems.filter((i) => selectedIds.includes(i.id));
+    const saved = new Set(wishlistItems.map(item => String(item.id)));
     for (const item of moved) {
-      const isWishlisted = wishlistItems.some((w) => w.id === item.productId);
-      if (!isWishlisted) {
+      if (!saved.has(String(item.productId))) {
+        saved.add(String(item.productId));
         await toggleWishlist({
           productId: item.productId,
           name: item.name,

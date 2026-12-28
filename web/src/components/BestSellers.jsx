@@ -15,7 +15,7 @@ export default function BestSellers({ onProductClick }) {
   const toggleWishlist = useStore((state) => state.toggleWishlist);
   const showOutOfStock = useStore((state) => state.showOutOfStock);
 
-  const wishlistProductIds = wishlistItems.map((w) => w.id || w.productId);
+  const wishlistProductIds = wishlistItems.map((w) => String(w.id || w.productId));
 
   useEffect(() => {
     let isMounted = true;
@@ -109,6 +109,7 @@ export default function BestSellers({ onProductClick }) {
       id: product.id,
       productId: product.id,
       name: product.name,
+      category: product.category,
       img: product.img,
       price: product.rawPrice,
       compare_price: product.rawMrp > product.rawPrice ? product.rawMrp : 0,
@@ -139,7 +140,7 @@ export default function BestSellers({ onProductClick }) {
       ) : (
         <div className="best-sellers-grid">
           {visibleProducts.map((product) => {
-            const isWishlisted = wishlistProductIds.includes(product.id);
+            const isWishlisted = wishlistProductIds.includes(String(product.id));
             return (
               <article
                 key={product.id}
@@ -160,6 +161,7 @@ export default function BestSellers({ onProductClick }) {
                   <button
                     type="button"
                     aria-label="Toggle Wishlist"
+                    aria-pressed={isWishlisted}
                     className={`best-seller-wishlist-btn ${isWishlisted ? 'active' : ''}`}
                     onClick={(e) => handleWishlistClick(e, product)}
                   >

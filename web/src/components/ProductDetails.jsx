@@ -417,7 +417,7 @@ export default function ProductPage({ onBack }) {
 
   const isWishlisted = useMemo(() => {
     const currentId = selectedProduct?.productId || selectedProduct?.id;
-    return wishlistItems.some(w => w.id === currentId);
+    return wishlistItems.some(w => String(w.id) === String(currentId));
   }, [wishlistItems, selectedProduct]);
 
   const { sizes, availableColors, selectedSize, selectedColor, selectedVariant } = useMemo(
@@ -942,12 +942,6 @@ export default function ProductPage({ onBack }) {
                   }
                   if (isOutOfStock || !canAddToCart) return;
 
-                  const { data: { session } } = await supabase.auth.getSession();
-                  if (!session) {
-                    navigate("/account/signup");
-                    return;
-                  }
-
                   if (selectedProduct) {
                     const sizeParam = selectedSize || null;
                     const colorParam = selectedColor || null;
@@ -972,7 +966,8 @@ export default function ProductPage({ onBack }) {
               </button>
               <button
                 className="pp-wish-btn"
-                aria-label="Add to wishlist"
+                aria-label={isWishlisted ? "Remove from wishlist" : "Add to wishlist"}
+                aria-pressed={isWishlisted}
                 onClick={async () => {
                   if (selectedProduct) {
                     const wishProductPayload = {
