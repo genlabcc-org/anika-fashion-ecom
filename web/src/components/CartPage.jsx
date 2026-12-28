@@ -4,6 +4,7 @@ import Navbar from "./SiteHeader"
 import Footer from "./SiteFooter"
 import { useNavigate } from "react-router-dom";
 import WishlistPage from "./wishlistPage";
+import { productSize } from '../utils/productOptions';
 import { useStore } from "../hooks/useStore";
 import { getOriginalImageUrl } from '../utils/imageUtils';
 import { getNavPath } from "../services/categoryRoute";
@@ -72,9 +73,10 @@ export default function CartPage() {
 
   const moveToWishlist = async () => {
     const moved = cartItems.filter((i) => selectedIds.includes(i.id));
+    const saved = new Set(wishlistItems.map(item => String(item.id)));
     for (const item of moved) {
-      const isWishlisted = wishlistItems.some((w) => w.id === item.productId);
-      if (!isWishlisted) {
+      if (!saved.has(String(item.productId))) {
+        saved.add(String(item.productId));
         await toggleWishlist({
           productId: item.productId,
           name: item.name,
@@ -209,9 +211,9 @@ export default function CartPage() {
                             ))}
                           </select>
                         </div>
-                        {(item.size || item.color) && (
+                        {(productSize(item.size) || item.color) && (
                           <div className="cart-item-variant-meta" style={{ display: "flex", alignItems: "center", gap: "10px", fontSize: "0.85rem", color: "#666", marginTop: "4px" }}>
-                            {item.size && <span>Size: <strong>{item.size}</strong></span>}
+                            {productSize(item.size) && <span>Size: <strong>{item.size}</strong></span>}
                             {item.color && (
                               <span style={{ display: "inline-flex", alignItems: "center", gap: "5px" }}>
                                 Color: <span style={{ display: "inline-block", width: "12px", height: "12px", borderRadius: "50%", backgroundColor: item.color, border: "1px solid #ccc" }} />

@@ -168,7 +168,9 @@ const ThermalInvoice = React.forwardRef(({ order, address, isPreview = false }, 
         <div className="ti-divider-v" />
         <div className="ti-total-right">
           <div className="ti-label">TOTAL AMOUNT:</div>
-          <div className="ti-val ti-val--amount">₹{total.toLocaleString("en-IN")}</div>
+          <div className="ti-val ti-val--amount">
+            ₹{total.toLocaleString("en-IN")} <span className="ti-tax-note">(Incl. taxes)</span>
+          </div>
         </div>
       </div>
 

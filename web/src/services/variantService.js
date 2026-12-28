@@ -51,7 +51,7 @@ export const variantService = {
       variantRows.push({
         product_id: product.product_id,
         sku: v.sku?.trim() || generateVariantSku(baseSku, i),
-        size: v.sizeDimension || null,
+        size: v.sizeDimension?.trim() || null,
         color: v.color || null,
         price: parseFloat(v.sellingPrice) || 0,
         compare_price: parseFloat(v.price) || null,
@@ -146,7 +146,7 @@ export const variantService = {
 
       const rowData = {
         sku: v.sku?.trim() || generateVariantSku(baseSku, i),
-        size: v.sizeDimension || null,
+        size: v.sizeDimension?.trim() || null,
         color: v.color || null,
         price: parseFloat(v.sellingPrice) || 0,
         compare_price: parseFloat(v.price) || null,

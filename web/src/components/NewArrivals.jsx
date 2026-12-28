@@ -13,7 +13,7 @@ export default function NewArrivals({ onProductClick }) {
   const toggleWishlist = useStore((state) => state.toggleWishlist);
   const showOutOfStock = useStore((state) => state.showOutOfStock);
 
-  const wishlistProductIds = wishlistItems.map((w) => w.id || w.productId);
+  const wishlistProductIds = wishlistItems.map((w) => String(w.id || w.productId));
 
   useEffect(() => {
     let isMounted = true;
@@ -124,6 +124,7 @@ export default function NewArrivals({ onProductClick }) {
       id: product.id,
       productId: product.id,
       name: product.name,
+      category: product.category,
       img: product.img,
       price: product.rawPrice,
       compare_price: product.rawMrp > product.rawPrice ? product.rawMrp : 0,
@@ -154,7 +155,7 @@ export default function NewArrivals({ onProductClick }) {
       ) : (
         <div className="new-arrivals-grid">
           {(showOutOfStock ? products : products.filter((p) => !p.isOutOfStock)).map((product) => {
-            const isWishlisted = wishlistProductIds.includes(product.id);
+            const isWishlisted = wishlistProductIds.includes(String(product.id));
             return (
               <article
                 key={product.id}
@@ -175,6 +176,7 @@ export default function NewArrivals({ onProductClick }) {
                   <button
                     type="button"
                     aria-label="Toggle Wishlist"
+                    aria-pressed={isWishlisted}
                     className={`new-arrival-wishlist-btn ${isWishlisted ? 'active' : ''}`}
                     onClick={(e) => handleWishlistClick(e, product)}
                   >

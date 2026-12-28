@@ -4,8 +4,10 @@ import { Navigation } from "swiper/modules";
 import { useRef } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { supabase } from '../lib/supabase';
-import { variantService } from '../services/variantService';
 import { productService } from "../services/productService";
+import { getProductPrice } from '../utils/productPrice';
+import { resolveSelection } from '../utils/productOptions';
+import { getColorName } from '../utils/colorUtils';
 import { getOriginalImageUrl } from '../utils/imageUtils';
 import { getNavPath } from "../services/categoryRoute";
 
@@ -290,16 +292,13 @@ export default function ProductPage({ onBack }) {
 
   const [toastMsg, setToastMsg] = useState("");
   const [toastType, setToastType] = useState("success");
-  const [selectedSize, setSelectedSize] = useState("");
+  const [requestedSize, setRequestedSize] = useState("");
   const [sizeError, setSizeError] = useState(false);
   const [showSizeChart, setShowSizeChart] = useState(false);
 
-  // Dynamic sizes/lengths fetched from database
-  const [size, setSize] = useState([]);
-
-  const [hasVariants, setHasVariants] = useState(false);
   const [variants, setVariants] = useState([]);
-  const [selectedColor, setSelectedColor] = useState("");
+  const [requestedColor, setRequestedColor] = useState("");
+  const hasVariants = !!productPrices?.has_variants;
 
   const SIZE_CHART_BY_CATEGORY = {
     Bangles: SizeChart,
@@ -352,7 +351,7 @@ export default function ProductPage({ onBack }) {
     // Only reset UI state when switching to a genuinely different product
     if (isNewProduct) {
       lastLoadedIdRef.current = String(productId);
-      setSize([]);
+      setShowSizeChart(false);
       setProductImages(
         Array.isArray(selectedProduct?.images) && selectedProduct.images.length > 0
           ? selectedProduct.images
@@ -360,31 +359,12 @@ export default function ProductPage({ onBack }) {
       );
       setProductPrice(null);
       setVariants([]);
-      setSelectedColor('');
-      setSelectedSize('');
+      setRequestedColor('');
+      setRequestedSize('');
       setSizeError(false);
       setQty(1);
       setDescOpen(true);
     }
-
-    const extractSizes = (variantList, baseObj) => {
-      let sList = [];
-      if (variantList && variantList.length > 0) {
-        sList = [...new Set(variantList.map(v => v.size).filter(Boolean))];
-      }
-      const rawBaseSizes = baseObj?.sizes || selectedProduct?.sizes;
-      if (sList.length === 0 && rawBaseSizes) {
-        if (Array.isArray(rawBaseSizes)) {
-          sList = rawBaseSizes.filter(Boolean);
-        } else if (typeof rawBaseSizes === 'string') {
-          sList = rawBaseSizes.split(',').map(s => s.trim()).filter(Boolean);
-        }
-      }
-      if (sList.length === 0 && cat?.toLowerCase() === 'bangles') {
-        sList = ['2.4', '2.6', '2.8'];
-      }
-      return sList;
-    };
 
     const applyDetails = (details, isFreshFetch = false) => {
       if (!details) return;
@@ -404,28 +384,8 @@ export default function ProductPage({ onBack }) {
           return validImgs;
         });
       }
-      const baseData = details.base;
-      setProductPrice(baseData);
-      setHasVariants(!!baseData?.has_variants);
-      if (baseData?.has_variants) {
-        const variantRows = details.variants || [];
-        setVariants(variantRows);
-        const sizes = extractSizes(variantRows, baseData);
-        setSize(sizes);
-        if (isNewProduct) setSelectedSize('');
-        const firstVariant = variantRows[0];
-        if (isNewProduct) setSelectedColor(firstVariant?.color || '');
-      } else {
-        const sizes = extractSizes([], baseData);
-        if (sizes.length > 0) {
-          setSize(sizes);
-          if (isNewProduct) setSelectedSize('');
-        }
-        const parsedColors = Array.isArray(baseData?.colors)
-          ? baseData.colors
-          : (typeof baseData?.colors === 'string' ? baseData.colors.split(',').map(s => s.trim()).filter(Boolean) : []);
-        if (parsedColors.length > 0 && isNewProduct) setSelectedColor(parsedColors[0]);
-      }
+      setProductPrice(details.base);
+      setVariants(details.variants || []);
     };
 
     // Stale-While-Revalidate:
@@ -457,43 +417,26 @@ export default function ProductPage({ onBack }) {
 
   const isWishlisted = useMemo(() => {
     const currentId = selectedProduct?.productId || selectedProduct?.id;
-    return wishlistItems.some(w => w.id === currentId);
+    return wishlistItems.some(w => String(w.id) === String(currentId));
   }, [wishlistItems, selectedProduct]);
 
-  // const rawDiscount = productPrices?.discount_price ?? 0;
-  const activeSizeValue = selectedSize;
-
-  const selectedVariant = useMemo(() => {
-    if (!hasVariants || variants.length === 0) return null;
-    return variants.find(
-      v => (v.size || "") === (activeSizeValue || "") && (v.color || "") === (selectedColor || "")
-    ) || null;
-  }, [hasVariants, variants, activeSizeValue, selectedColor]);
-
-  useEffect(() => {
-    if (!hasVariants || variants.length === 0) return;
-
-    const colorsForCurrentSize = [...new Set(
-      variants.filter(v => !activeSizeValue || v.size === activeSizeValue).map(v => v.color).filter(Boolean)
-    )];
-    if (colorsForCurrentSize.length > 0 && !colorsForCurrentSize.includes(selectedColor)) {
-      setSelectedColor(colorsForCurrentSize[0]);
-    }
-  }, [activeSizeValue, hasVariants, variants]);
+  const { sizes, availableColors, selectedSize, selectedColor, selectedVariant } = useMemo(
+    () => resolveSelection(productPrices, variants, requestedSize, requestedColor),
+    [productPrices, variants, requestedSize, requestedColor]
+  );
 
   const totalVariantStock = useMemo(() => {
-    if (!hasVariants || !variants.length) return null;
+    if (!hasVariants) return null;
     return variants.reduce((sum, v) => sum + (Number(v.stock) || 0), 0);
   }, [hasVariants, variants]);
 
-  // Determine which image to show in gallery
-  const rawPrice = hasVariants
-    ? (selectedVariant?.price ?? productPrices?.price ?? selectedProduct?.price ?? variants[0]?.price ?? null)
-    : (productPrices?.price ?? selectedProduct?.price ?? null);
-
-  const rawCompare = hasVariants
-    ? (selectedVariant?.compare_price ?? productPrices?.compare_price ?? selectedProduct?.compare_price ?? variants[0]?.compare_price ?? null)
-    : (productPrices?.compare_price ?? selectedProduct?.compare_price ?? null);
+  const { payPrice, strikePrice, isStartingPrice } = getProductPrice({
+    base: productPrices,
+    card: selectedProduct,
+    variants,
+    selectedVariant,
+    selectedColor,
+  });
 
   const displayImage = selectedProduct?.img || selectedProduct?.image || MainBangle;
   const displayName = selectedProduct?.name || 'Antique Bangle set';
@@ -517,8 +460,6 @@ export default function ProductPage({ onBack }) {
     ? (selectedVariant?.stock_alert ?? 10)
     : (productPrices?.stock_alert ?? 10);
 
-  const payPrice = rawPrice != null ? Number(rawPrice) : 0;
-  const strikePrice = rawCompare != null ? Number(rawCompare) : 0;
   const hasMrp = strikePrice > payPrice && payPrice > 0;
 
   const displayPrice = payPrice ? `₹${payPrice.toLocaleString("en-IN")}` : "";
@@ -528,7 +469,7 @@ export default function ProductPage({ onBack }) {
     ? Math.round(((strikePrice - payPrice) / strikePrice) * 100)
     : 0;
 
-  const isSizeRequired = size.length > 0;
+  const isSizeRequired = sizes.length > 0;
   const isSizeSelected = !isSizeRequired || Boolean(selectedSize);
 
   const isOutOfStock = hasVariants
@@ -538,22 +479,6 @@ export default function ProductPage({ onBack }) {
   const canAddToCart = hasVariants
     ? (isSizeSelected && !!selectedVariant && selectedVariant.stock > 0)
     : (isSizeSelected && (stockCount == null || stockCount > 0));
-
-
-  const availableColorForSize = useMemo(() => {
-    if (hasVariants) {
-      return [...new Set(
-        variants
-          .filter(v => !activeSizeValue || v.size === activeSizeValue)
-          .map(v => v.color)
-          .filter(Boolean)
-      )];
-    }
-    const rawColors = productPrices?.colors || selectedProduct?.colors;
-    if (Array.isArray(rawColors)) return rawColors.filter(Boolean);
-    if (typeof rawColors === 'string') return rawColors.split(',').map(c => c.trim()).filter(Boolean);
-    return [];
-  }, [hasVariants, variants, activeSizeValue, productPrices, selectedProduct]);
 
   const dynamicThumbs = useMemo(() => {
     let imgs = [];
@@ -881,8 +806,8 @@ export default function ProductPage({ onBack }) {
               <span className="pp-rating-count">5.0 (25 Reviews)</span>
             </div>
 
-            <div className="pp-prices">
-              <span className="pp-price">{displayPrice}</span>
+            <div className="pp-prices" aria-live="polite">
+              <span className="pp-price">{isStartingPrice && "From "}{displayPrice}</span>
               {hasMrp && (
                 <>
                   <span className="pp-strike">{displayOriginal}</span>
@@ -894,7 +819,7 @@ export default function ProductPage({ onBack }) {
             </div>
             <p className="pp-tax-note">Inclusive of all taxes</p>
 
-            {size.length > 0 && (
+            {isSizeRequired && (
               <div className={`pp-size ${sizeError && !selectedSize ? 'pp-size-error' : ''}`}>
                 <div className='pp-size-row'>
                   <h4>
@@ -928,13 +853,14 @@ export default function ProductPage({ onBack }) {
                 )}
 
                 <div className='pp-size-buttons'>
-                  {size.map((s) => (
+                  {sizes.map((s) => (
                     <button
                       key={s}
                       type="button"
+                      aria-pressed={selectedSize === s}
                       className={`pp-size-btn ${selectedSize === s ? 'active' : ''}`}
                       onClick={() => {
-                        setSelectedSize(s);
+                        setRequestedSize(s);
                         setSizeError(false);
                       }}
                     >
@@ -948,20 +874,21 @@ export default function ProductPage({ onBack }) {
               </div>
             )}
 
-            {availableColorForSize && availableColorForSize.length > 0 && (
+            {availableColors.length > 0 && (
               <div className='pp-color'>
                 <div className='pp-color-row'>
-                  <h4>Color</h4>
+                  <h4>Colour</h4>
                 </div>
                 <div className='pp-color-buttons'>
-                  {availableColorForSize.map((c) => (
+                  {availableColors.map((c) => (
                     <button
                       key={c}
                       type='button'
                       className={`pp-color-swatch-ring${selectedColor === c ? ' active' : ''}`}
-                      onClick={() => setSelectedColor(c)}
-                      aria-label={`Select color ${c}`}
-                      title={c}
+                      onClick={() => setRequestedColor(c)}
+                      aria-label={`Select colour ${getColorName(c)}`}
+                      aria-pressed={selectedColor === c}
+                      title={getColorName(c)}
                     >
                       <span
                         className={`pp-color-swatch-circle${c === '#FFFFFF' ? ' pp-color-swatch--white' : ''}`}
@@ -992,7 +919,7 @@ export default function ProductPage({ onBack }) {
                 <circle cx="18.5" cy="18.5" r="2.5" />
               </svg>
               <span>
-                Delivers in 3 – 4 business days &nbsp;
+                Delivers in 2 – 3 business days &nbsp;
                 <button className="pp-ship-link">Shipping &amp; Return</button>
               </span>
             </div>
@@ -1005,7 +932,7 @@ export default function ProductPage({ onBack }) {
               </div>
               <button
                 className="pp-cart-btn"
-                disabled={isOutOfStock}
+                disabled={!productPrices || isOutOfStock}
                 onClick={async () => {
                   if (isSizeRequired && !selectedSize) {
                     setSizeError(true);
@@ -1014,12 +941,6 @@ export default function ProductPage({ onBack }) {
                     return;
                   }
                   if (isOutOfStock || !canAddToCart) return;
-
-                  const { data: { session } } = await supabase.auth.getSession();
-                  if (!session) {
-                    navigate("/account/signup");
-                    return;
-                  }
 
                   if (selectedProduct) {
                     const sizeParam = selectedSize || null;
@@ -1045,7 +966,8 @@ export default function ProductPage({ onBack }) {
               </button>
               <button
                 className="pp-wish-btn"
-                aria-label="Add to wishlist"
+                aria-label={isWishlisted ? "Remove from wishlist" : "Add to wishlist"}
+                aria-pressed={isWishlisted}
                 onClick={async () => {
                   if (selectedProduct) {
                     const wishProductPayload = {
@@ -1070,7 +992,7 @@ export default function ProductPage({ onBack }) {
               </button>
             </div>
 
-            <button className="pp-buy-btn" disabled={isOutOfStock} onClick={handleBuyNow}>
+            <button className="pp-buy-btn" disabled={!productPrices || isOutOfStock} onClick={handleBuyNow}>
               {isOutOfStock ? "Out of Stock" : "Buy Now"}
             </button>
 
@@ -1119,9 +1041,9 @@ export default function ProductPage({ onBack }) {
                       <li>What you see in photos is exactly what you get. No misleading filters or editing enhancements.</li>
                       <li>Secure packaging to ensure damage-free delivery.</li>
                       <li>All our products are skin friendly, made from brass/copper (except for Impon (Anti tarnished) collection).</li>
-                      <li>Dispatch time for orders: 24 hrs to 48 hrs of order confirmation; Shipping 2–3 days.</li>
+                      <li>Dispatch time for orders: 24 hrs to 48 hrs of order confirmation; Shipping 2 - 3 days.</li>
                       <li>You will get WhatsApp and e-mail updates of your order once confirmed.</li>
-                      <li>For additional images/videos: please WhatsApp <a href="tel:+919363131636">9363131636</a> (Mon–Sat, 10 AM–5 PM). Queries will be answered in order.</li>
+                      <li>For additional images/videos: please WhatsApp <a href="tel:+919363631636">9363631636</a> (Mon–Sat, 10 AM–5 PM). Queries will be answered in order.</li>
                     </ul>
                   </div>
                 </div>
@@ -1170,7 +1092,7 @@ export default function ProductPage({ onBack }) {
                     <div className='pp-policy-block'>
                       <h4 className="pp-policy-block-title">Order Processing Time</h4>
                       <ul className="pp-policy-block-list">
-                        <li>All orders are processed within 2–3 business days (excluding Sundays and public holidays).</li>
+                        <li>All orders are processed within 1 – 2 business days (excluding Sundays and public holidays).</li>
                       </ul>
                     </div>
 
@@ -1178,7 +1100,7 @@ export default function ProductPage({ onBack }) {
                       <h4 className="pp-policy-block-title">Shipping Timeline</h4>
                       <ul className='pp-policy-block-list'>
                         <li>We ship across India through trusted courier partners (DTDC, Ekart, ST Courier).</li>
-                        <li>Delivery typically takes 3–7 business days depending on your location.</li>
+                        <li>Delivery typically takes 2 – 3 business days depending on your location.</li>
                         <li>During high-demand seasons or unforeseen delays (like weather or courier issues), delivery may take slightly longer.</li>
                       </ul>
                     </div>

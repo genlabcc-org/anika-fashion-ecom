@@ -1,3 +1,4 @@
+import { getProductOptions } from '../utils/productOptions';
 import { supabase } from '../lib/supabase';
 
 /** Strip currency symbols & commas so "₹1,299" → 1299 */
@@ -68,6 +69,7 @@ export const wishlistService = {
       return {
         id: product.product_id,
         dbId: item.id,
+        ...getProductOptions(product),
         name: product.name || '',
         price: price,
         originalPrice: originalPrice,

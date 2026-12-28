@@ -51,7 +51,7 @@ export default function CategoryPage({ category }) {
 
   const allCategories = useStore(state => state.categories)
   const fetchCategories = useStore(state => state.fetchCategories);
-  const wishlistProductIds = useMemo(() => wishlistItems.map(w => w.id), [wishlistItems]);
+  const wishlistProductIds = useMemo(() => new Set(wishlistItems.map(w => String(w.id))), [wishlistItems]);
 
   // Search and filter states
   const [searchInput, setSearchInput] = useState("");
@@ -109,11 +109,9 @@ export default function CategoryPage({ category }) {
   }, [category]);
 
   const sizeOptions = useMemo(() => {
-    if (category === "Rings") return [5, 6, 7, 8, 9, 10, 11];
-    if (category === "Bangles" || category === "Bracelets") return [2.4, 2.6, 2.8];
-    if (category == "Anklets") return [8.0, 8.5, 9.0, 9.5, 10.0, 10.5, 11.0, 11.5];
-    return [];
-  }, [category]);
+    const sizes = new Set(products.flatMap(product => product.sizes || []));
+    return [...sizes].sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
+  }, [products]);
 
   const handleNavClick = (link) => {
 
@@ -135,8 +133,8 @@ export default function CategoryPage({ category }) {
 
   const handleWishlistToggle = async (e, product) => {
     e.stopPropagation();
-    const isWishlisted = wishlistProductIds.includes(product.id);
-    await toggleWishlist(product);
+    const isWishlisted = wishlistProductIds.has(String(product.id));
+    await toggleWishlist({ ...product, category });
     if (isWishlisted) {
       showToast("Removed from wishlist", "info");
     } else {
@@ -588,6 +586,7 @@ export default function CategoryPage({ category }) {
             <>
               <div className="product-results-grid">
                 {currentItems.map(product => {
+                  const isWishlisted = wishlistProductIds.has(String(product.id));
                   const isProdOutOfStock =
                     product.isOutOfStock ||
                     product.stock === "out-of-stock" ||
@@ -612,10 +611,12 @@ export default function CategoryPage({ category }) {
                         )}
                         <button
                           type="button"
+                          aria-label="Toggle wishlist"
+                          aria-pressed={isWishlisted}
                           onClick={(e) => handleWishlistToggle(e, product)}
-                          className={`product-card-wishlist-toggle-btn ${wishlistProductIds.includes(product.id) ? "active" : ""}`}
+                          className={`product-card-wishlist-toggle-btn ${isWishlisted ? "active" : ""}`}
                         >
-                          <svg viewBox="0 0 24 24" fill={wishlistProductIds.includes(product.id) ? "#C42049" : "none"} stroke={wishlistProductIds.includes(product.id) ? "#C42049" : "#ffffff"} strokeWidth="2">
+                          <svg viewBox="0 0 24 24" fill={isWishlisted ? "#C42049" : "none"} stroke={isWishlisted ? "#C42049" : "#ffffff"} strokeWidth="2">
                             <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
                           </svg>
                         </button>

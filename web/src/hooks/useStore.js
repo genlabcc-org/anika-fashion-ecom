@@ -7,6 +7,11 @@ import { wishlistService } from '../services/wishlistService';
 import { authService } from '../services/authService';
 import { orderService } from '../services/orderService';
 import { settingsService } from '../services/settingsService';
+import { getProductOptions } from '../utils/productOptions';
+import {
+  GUEST_CART, GUEST_WISHLIST, readGuestItems, saveGuestItems,
+  sameCartVariant, guestCartChanges, guestWishlistChanges,
+} from '../utils/guestShopping';
 import { clean } from '../utils/customerName';
 
 /** Strip currency symbols & commas so */
@@ -25,6 +30,7 @@ const PD_TTL_MS = 5 * 60 * 1000;
 const VISIT_THROTTLE_MS = 15 * 60 * 1000;
 const inflightPd = new Map();
 const inflightProfileSyncs = new Map();
+let authInitialized = false;
 
 /** Clean up legacy stale cache from localStorage and return empty session cache */
 const loadPdCache = () => {
@@ -58,8 +64,8 @@ export const useStore = create((set, get) => ({
   showOutOfStock: settingsService.getShowOutOfStockSync(),
 
   // --- Cart and Wishlist ---
-  cartItems: [],
-  wishlistItems: [],
+  cartItems: readGuestItems(GUEST_CART),
+  wishlistItems: readGuestItems(GUEST_WISHLIST),
   loadingCart: false,
   loadingWishlist: false,
 
@@ -103,6 +109,9 @@ export const useStore = create((set, get) => ({
 
   // Initialize Auth & Session
   initAuth: async () => {
+    // React Strict Mode can mount the app twice. Register one auth listener.
+    if (authInitialized) return;
+    authInitialized = true;
     try {
       get().fetchStoreSettings();
       const session = await authService.getSession();
@@ -111,14 +120,6 @@ export const useStore = create((set, get) => ({
         await get().syncCartAndWishlist(session.user.id);
         get().checkAdminStatus(session.user.id);
         await get().syncProfileFromMetadata(session.user);
-      } else {
-        // Load guest cart & wishlist from localStorage
-        const localCart = localStorage.getItem('anika_guest_cart');
-        const localWishlist = localStorage.getItem('anika_guest_wishlist');
-        set({
-          cartItems: localCart ? JSON.parse(localCart) : [],
-          wishlistItems: localWishlist ? JSON.parse(localWishlist) : []
-        });
       }
     } catch (err) {
       console.error('Failed to initialize auth in store:', err);
@@ -152,8 +153,9 @@ export const useStore = create((set, get) => ({
             }, 0);
           }
         }
-      } else {
-        // Sign out / Clear session
+      } else if (get().user) {
+        // A guest also receives INITIAL_SESSION with a null session. Only
+        // clear account data when transitioning from a signed-in user.
         set({
           session: null,
           user: null,
@@ -161,14 +163,16 @@ export const useStore = create((set, get) => ({
           adminChecked: false,
           cartItems: [],
           wishlistItems: [],
+          loadingCart: false,
+          loadingWishlist: false,
           orders: [],
           ordersFetchedFor: null,
           newOrdersCount: 0,
           addresses: [],
           addressesFetchedFor: null
         });
-        localStorage.removeItem('anika_guest_cart');
-        localStorage.removeItem('anika_guest_wishlist');
+        saveGuestItems(GUEST_CART, []);
+        saveGuestItems(GUEST_WISHLIST, []);
       }
     });
 
@@ -288,7 +292,7 @@ export const useStore = create((set, get) => ({
           description: p.description || '',
           price: sellingPrice,
           compare_price: mrp,
-          sizes: p.sizes || variants.map(v => v.size).filter(Boolean),
+          ...getProductOptions(p),
           stock: totalStock > 0 ? 'in-stock' : 'out-of-stock',
           stockQty: totalStock,
           isOutOfStock: totalStock <= 0,
@@ -676,23 +680,23 @@ export const useStore = create((set, get) => ({
   // --- Cart Actions ---
   addToCart: async (product, qty = 1, size = null, color = null) => {
     const user = get().user;
-    // Normalize size/color: DB stores '' for null, so normalize here for consistent comparison
+    const productId = product.productId || product.id || product.product_id;
+    if (!productId) return;
+    // The database uses empty strings for missing options.
     const normSize = size || '';
     const normColor = color || '';
     if (user) {
       set({ loadingCart: true });
       try {
         const existingItem = get().cartItems.find(
-          item => item.productId === (product.productId || product.id) &&
-            (item.size || '') === normSize &&
-            (item.color || '') === normColor
+          item => sameCartVariant(item, productId, normSize, normColor)
         );
 
         if (existingItem) {
           const newQty = existingItem.qty + qty;
           await cartService.updateCartItemQty(existingItem.id, newQty);
         } else {
-          await cartService.addCartItem(user.id, product.productId || product.id, qty, normSize, normColor);
+          await cartService.addCartItem(user.id, productId, qty, normSize, normColor);
         }
 
         const updatedItems = await cartService.getCartItems(user.id);
@@ -706,20 +710,19 @@ export const useStore = create((set, get) => ({
       // Guest local update
       const localCart = [...get().cartItems];
       const existingIdx = localCart.findIndex(
-        item => item.productId === (product.productId || product.id) &&
-          (item.size || '') === normSize &&
-          (item.color || '') === normColor
+        item => sameCartVariant(item, productId, normSize, normColor)
       );
 
       if (existingIdx > -1) {
-        localCart[existingIdx].qty += qty;
+        const item = localCart[existingIdx];
+        localCart[existingIdx] = { ...item, qty: item.qty + qty };
       } else {
         const itemPrice = parsePrice(product.price);
         const rawMrp = parsePrice(product.originalPrice || product.original || product.compare_price || 0);
         const originalPrice = rawMrp > itemPrice ? rawMrp : 0;
         localCart.push({
           id: `guest_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
-          productId: product.productId || product.id,
+          productId,
           name: product.name,
           price: itemPrice,
           originalPrice: originalPrice,
@@ -728,11 +731,11 @@ export const useStore = create((set, get) => ({
           size: normSize,
           color: normColor,
           image: product.img || product.image || (product.images && product.images[0]) || '/src/assets/cart/bangle1.webp',
-          deliveryDate: 'Sep 12, 2025'
+          deliveryDate: '2 - 3 Days'
         });
       }
       set({ cartItems: localCart });
-      localStorage.setItem('anika_guest_cart', JSON.stringify(localCart));
+      saveGuestItems(GUEST_CART, localCart);
     }
   },
 
@@ -753,7 +756,7 @@ export const useStore = create((set, get) => ({
         item.id === itemId ? { ...item, qty: Math.max(1, qty) } : item
       );
       set({ cartItems: localCart });
-      localStorage.setItem('anika_guest_cart', JSON.stringify(localCart));
+      saveGuestItems(GUEST_CART, localCart);
     }
   },
 
@@ -772,7 +775,7 @@ export const useStore = create((set, get) => ({
     } else {
       const localCart = get().cartItems.filter(item => item.id !== itemId);
       set({ cartItems: localCart });
-      localStorage.setItem('anika_guest_cart', JSON.stringify(localCart));
+      saveGuestItems(GUEST_CART, localCart);
     }
   },
 
@@ -792,7 +795,7 @@ export const useStore = create((set, get) => ({
     } else {
       const localCart = get().cartItems.filter(item => !selectedIds.includes(item.id));
       set({ cartItems: localCart });
-      localStorage.setItem('anika_guest_cart', JSON.stringify(localCart));
+      saveGuestItems(GUEST_CART, localCart);
     }
   },
 
@@ -801,10 +804,11 @@ export const useStore = create((set, get) => ({
     const user = get().user;
     const productId = product.productId || product.id || product.product_id;
     if (!productId) return;
+    const matchesProduct = item => String(item.id ?? item.productId) === String(productId);
+    const exists = get().wishlistItems.some(matchesProduct);
     if (user) {
       set({ loadingWishlist: true });
       try {
-        const exists = get().wishlistItems.find(w => (w.id === productId || w.productId === productId));
         if (exists) {
           await wishlistService.deleteWishlistItem(user.id, productId);
         } else {
@@ -820,14 +824,18 @@ export const useStore = create((set, get) => ({
     } else {
       // Guest local update
       let localWishlist = [...get().wishlistItems];
-      const exists = localWishlist.find(w => (w.id === productId || w.productId === productId));
       if (exists) {
-        localWishlist = localWishlist.filter(w => (w.id !== productId && w.productId !== productId));
+        localWishlist = localWishlist.filter(item => !matchesProduct(item));
       } else {
         const price = parsePrice(product.price);
         const rawMrp = parsePrice(product.originalPrice || product.compare_price || 0);
         const originalPrice = rawMrp > price ? rawMrp : 0;
+        const details = get().productDetails[productId];
+        const options = details
+          ? getProductOptions(details.base, details.variants)
+          : { sizes: product.sizes, colors: product.colors };
         localWishlist.push({
+          ...options,
           id: productId,
           productId: productId,
           name: product.name,
@@ -840,7 +848,7 @@ export const useStore = create((set, get) => ({
         });
       }
       set({ wishlistItems: localWishlist });
-      localStorage.setItem('anika_guest_wishlist', JSON.stringify(localWishlist));
+      saveGuestItems(GUEST_WISHLIST, localWishlist);
     }
   },
 
@@ -857,9 +865,9 @@ export const useStore = create((set, get) => ({
         set({ loadingWishlist: false });
       }
     } else {
-      const localWishlist = get().wishlistItems.filter(w => w.id !== productId);
+      const localWishlist = get().wishlistItems.filter(w => String(w.id) !== String(productId));
       set({ wishlistItems: localWishlist });
-      localStorage.setItem('anika_guest_wishlist', JSON.stringify(localWishlist));
+      saveGuestItems(GUEST_WISHLIST, localWishlist);
     }
   },
 
@@ -886,118 +894,44 @@ export const useStore = create((set, get) => ({
     } else {
       const localWishlist = get().wishlistItems.filter(item => !selectedProductIds.includes(item.id));
       set({ wishlistItems: localWishlist });
-      localStorage.setItem('anika_guest_wishlist', JSON.stringify(localWishlist));
+      saveGuestItems(GUEST_WISHLIST, localWishlist);
     }
   },
 
   // --- Synchronization Actions (Merge guest state to DB) ---
   syncCartAndWishlist: async (userId) => {
-    if (!userId) return;
+    if (!userId || get().user?.id !== userId) return;
     set({ loadingCart: true, loadingWishlist: true });
 
-    try {
-      // 1. Sync Cart
-      const guestCartJson = localStorage.getItem('anika_guest_cart');
-      const guestCart = guestCartJson ? JSON.parse(guestCartJson) : [];
-      const dbCart = await cartService.getCartItems(userId);
-
-      // Merge items. If exists in both, use larger qty
-      const mergedCart = [];
-
-      // Add DB cart items first
-      dbCart.forEach(dbItem => {
-        mergedCart.push({
-          user_id: userId,
-          product_id: dbItem.productId,
-          qty: dbItem.qty,
-          size: dbItem.size,
-          color: dbItem.color
-        });
-      });
-
-      // Merge guest cart items
-      guestCart.forEach(guestItem => {
-        const existingIdx = mergedCart.findIndex(
-          m => m.product_id === guestItem.productId && m.size === guestItem.size && m.color === guestItem.color
-        );
-        if (existingIdx > -1) {
-          mergedCart[existingIdx].qty = Math.max(mergedCart[existingIdx].qty, guestItem.qty);
-        } else {
-          mergedCart.push({
-            user_id: userId,
-            product_id: guestItem.productId,
-            qty: guestItem.qty,
-            size: guestItem.size,
-            color: guestItem.color
-          });
-        }
-      });
-
-      // Deduplicate mergedCart by product_id+size+color before syncing
-      const dedupedCart = [];
-      mergedCart.forEach(item => {
-        const key = `${item.product_id}__${item.size || ''}__${item.color || ''}`;
-        const existingIdx = dedupedCart.findIndex(d =>
-          `${d.product_id}__${d.size || ''}__${d.color || ''}` === key
-        );
-        if (existingIdx > -1) {
-          dedupedCart[existingIdx].qty = Math.max(dedupedCart[existingIdx].qty, item.qty);
-        } else {
-          dedupedCart.push({ ...item, size: item.size || '', color: item.color || '' });
-        }
-      });
-
-      if (dedupedCart.length > 0) {
-        try {
-          await cartService.syncCartItems(dedupedCart);
-        } catch (syncErr) {
-          console.warn('Cart sync upsert failed (non-critical):', syncErr);
-        }
-      }
-      localStorage.removeItem('anika_guest_cart');
-      const finalCart = await cartService.getCartItems(userId);
-      set({ cartItems: finalCart, loadingCart: false });
-
-      // 2. Sync Wishlist
-      const guestWishlistJson = localStorage.getItem('anika_guest_wishlist');
-      const guestWishlist = guestWishlistJson ? JSON.parse(guestWishlistJson) : [];
-      const dbWishlist = await wishlistService.getWishlistItems(userId);
-
-      const mergedWishlist = [];
-      dbWishlist.forEach(dbItem => {
-        mergedWishlist.push({
-          user_id: userId,
-          product_id: dbItem.id
-        });
-      });
-
-      guestWishlist.forEach(guestItem => {
-        const exists = mergedWishlist.some(m => m.product_id === guestItem.id);
-        if (!exists) {
-          mergedWishlist.push({
-            user_id: userId,
-            product_id: guestItem.id
-          });
-        }
-      });
-
-      if (mergedWishlist.length > 0) {
-        await wishlistService.syncWishlistItems(mergedWishlist);
-      }
-      localStorage.removeItem('anika_guest_wishlist');
-      const finalWishlist = await wishlistService.getWishlistItems(userId);
-      set({ wishlistItems: finalWishlist, loadingWishlist: false });
-
-    } catch (err) {
-      console.error('Failed to sync guest cart & wishlist to database:', err);
-      // Still try to load cart from DB so user doesn't see an empty cart
+    const syncList = async (key, stateKey, loadingKey, fetchItems, getChanges, upsert) => {
+      let items;
       try {
-        const fallbackCart = await cartService.getCartItems(userId);
-        set({ cartItems: fallbackCart, loadingCart: false, loadingWishlist: false });
-      } catch {
-        set({ loadingCart: false, loadingWishlist: false });
+        const guest = readGuestItems(key);
+        items = await fetchItems(userId);
+        if (get().user?.id !== userId) return;
+        const changes = getChanges(userId, guest, items);
+        if (changes.length) {
+          await upsert(changes);
+          if (get().user?.id !== userId) return;
+          items = await fetchItems(userId);
+        }
+        if (guest.length && get().user?.id === userId) saveGuestItems(key, []);
+      } catch (error) {
+        // Keep local items for a retry on reload. The other list syncs independently.
+        console.error(`Failed to sync ${stateKey}:`, error);
+      } finally {
+        if (get().user?.id === userId) {
+          set({ [stateKey]: items || [], [loadingKey]: false });
+        }
       }
-    }
+    };
+
+    await Promise.all([
+      syncList(GUEST_CART, 'cartItems', 'loadingCart',
+        cartService.getCartItems, guestCartChanges, cartService.syncCartItems),
+      syncList(GUEST_WISHLIST, 'wishlistItems', 'loadingWishlist',
+        wishlistService.getWishlistItems, guestWishlistChanges, wishlistService.syncWishlistItems),
+    ]);
   },
   syncProfileFromMetadata: async (user) => {
     if (!user?.id) return;
