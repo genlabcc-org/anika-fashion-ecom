@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from "react";
+import { productSize } from "../../../utils/productOptions";
 import { variantService } from "../../../services/variantService";
 import ConfirmDialog from "../dialogs/confirmdialogs";
 import "../addproduct.css";
@@ -221,6 +222,7 @@ const CreateMultipleProduct = ({
       prev.map((v) => (v.id === id ? { ...v, [field]: value } : v))
     );
     clearFieldError(id, field);
+    if (field === "color" && value) clearFieldError(id, "sizeDimension");
   };
 
   const handleAddVariant = () => {
@@ -318,11 +320,15 @@ const CreateMultipleProduct = ({
     if (!description.trim()) topErrors.description = ["Description Cannot Be Empty"];
 
     const variantErrors = {};
+    // Once a size is selected, rows without a size cannot be reached.
+    const usesSizes = variants.some(v => productSize(v.sizeDimension));
     variants.forEach((v) => {
       const fieldErrors = {};
 
-      if (v.sizeDimension === "" || v.sizeDimension === null) {
-        fieldErrors.sizeDimension = ["Cant Be Empty"];
+      if (usesSizes && !productSize(v.sizeDimension)) {
+        fieldErrors.sizeDimension = ["Enter a size for every variant or leave all sizes blank"];
+      } else if (!v.sizeDimension?.trim() && !v.color) {
+        fieldErrors.sizeDimension = ["Enter a size or choose a colour"];
       }
       if (v.stockQuantity === "" || v.stockQuantity === null) {
         fieldErrors.stockQuantity = ["Cant Be Empty"];
@@ -563,7 +569,7 @@ const CreateMultipleProduct = ({
                   <input
                     type="text"
                     className={`cmp-input${vErrors.sizeDimension ? " cmp-input--error" : ""}`}
-                    placeholder="Size"
+                    placeholder="Optional with colour"
                     value={v.sizeDimension}
                     onChange={(e) => updateVariant(v.id, "sizeDimension", e.target.value)}
                   />

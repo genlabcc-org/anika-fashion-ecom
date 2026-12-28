@@ -5,6 +5,7 @@ import { getUserInitials } from "../utils/avatarUtils";
 import "./AnikaWishlist.css";
 import Navbar from "../components/SiteHeader";
 import Footer from "../components/SiteFooter";
+import { wishlistOptionLabel } from '../utils/productOptions';
 import { getOriginalImageUrl } from '../utils/imageUtils';
 
 const TABS = ["Profile", "Orders", "Addresses", "Wishlists", "Account"];
@@ -61,8 +62,7 @@ export default function AnikaWishlist() {
   };
 
   const handleAddToCart = async (item) => {
-    const hasSizes = (item.sizes && item.sizes.length > 0) || (item.category && item.category.toLowerCase() === 'bangles');
-    if (hasSizes) {
+    if (wishlistOptionLabel(item)) {
       handleViewProduct(item);
       return;
     }
@@ -189,9 +189,7 @@ export default function AnikaWishlist() {
                         className="aw-cart-btn"
                         onClick={() => handleAddToCart(item)}
                       >
-                        {(item.sizes && item.sizes.length > 0) || (item.category && item.category.toLowerCase() === 'bangles')
-                          ? "Select Size"
-                          : "Add to Cart"}
+                        {wishlistOptionLabel(item) || "Add to Cart"}
                       </button>
                       <button
                         className="aw-view-btn"

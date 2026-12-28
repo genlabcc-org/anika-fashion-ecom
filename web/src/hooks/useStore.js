@@ -7,6 +7,7 @@ import { wishlistService } from '../services/wishlistService';
 import { authService } from '../services/authService';
 import { orderService } from '../services/orderService';
 import { settingsService } from '../services/settingsService';
+import { getProductOptions } from '../utils/productOptions';
 import { clean } from '../utils/customerName';
 
 /** Strip currency symbols & commas so */
@@ -288,7 +289,7 @@ export const useStore = create((set, get) => ({
           description: p.description || '',
           price: sellingPrice,
           compare_price: mrp,
-          sizes: p.sizes || variants.map(v => v.size).filter(Boolean),
+          ...getProductOptions(p),
           stock: totalStock > 0 ? 'in-stock' : 'out-of-stock',
           stockQty: totalStock,
           isOutOfStock: totalStock <= 0,
@@ -827,7 +828,12 @@ export const useStore = create((set, get) => ({
         const price = parsePrice(product.price);
         const rawMrp = parsePrice(product.originalPrice || product.compare_price || 0);
         const originalPrice = rawMrp > price ? rawMrp : 0;
+        const details = get().productDetails[productId];
+        const options = details
+          ? getProductOptions(details.base, details.variants)
+          : { sizes: product.sizes, colors: product.colors };
         localWishlist.push({
+          ...options,
           id: productId,
           productId: productId,
           name: product.name,

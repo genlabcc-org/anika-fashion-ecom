@@ -436,7 +436,7 @@ export const productService = {
     try {
       const { data, error } = await supabase
         .from('products')
-        .select('product_id, name, description, price, compare_price, stock, image_url, images, sizes, has_variants, subcategory_id, category_id, category_ids, subcategories(name), product_variants(price, compare_price, stock, images)')
+        .select('product_id, name, description, price, compare_price, stock, image_url, images, sizes, colors, has_variants, subcategory_id, category_id, category_ids, subcategories(name), product_variants(price, compare_price, stock, images, size, color, is_active)')
         .or(`category_id.eq.${catData.category_id},category_ids.cs.{${catData.category_id}}`)
         .eq('is_active', true)
         .order('created_at', { ascending: false });
@@ -454,7 +454,7 @@ export const productService = {
     if (!queryData) {
       const { data, error } = await supabase
         .from('products')
-        .select('product_id, name, description, price, compare_price, stock, image_url, images, sizes, has_variants, subcategory_id, category_id, category_ids, product_variants(price, compare_price, stock, images)')
+        .select('product_id, name, description, price, compare_price, stock, image_url, images, sizes, colors, has_variants, subcategory_id, category_id, category_ids, product_variants(price, compare_price, stock, images, size, color, is_active)')
         .or(`category_id.eq.${catData.category_id},category_ids.cs.{${catData.category_id}}`)
         .eq('is_active', true)
         .order('created_at', { ascending: false });

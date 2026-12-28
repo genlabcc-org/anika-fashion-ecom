@@ -4,6 +4,7 @@ import "./WishlistPage.css";
 import SiteHeader from "./SiteHeader";
 import SiteFooter from "./SiteFooter";
 import { useStore } from "../hooks/useStore";
+import { wishlistOptionLabel } from '../utils/productOptions';
 import { getOriginalImageUrl } from '../utils/imageUtils';
 import { getNavPath } from "../services/categoryRoute";
 import SEO from "./SEO";
@@ -61,10 +62,8 @@ export default function WishlistPage({ onBack }) {
   };
 
   const handleAddToCart = async (item) => {
-    const hasSizes = (item.sizes && item.sizes.length > 0) || (item.category && item.category.toLowerCase() === 'bangles');
-    if (hasSizes) {
+    if (wishlistOptionLabel(item)) {
       handleViewProduct(item);
-      showToast("Please select a size to order this product", "info");
       return;
     }
     await addToCart({
@@ -227,9 +226,7 @@ export default function WishlistPage({ onBack }) {
                         width: "fit-content"
                       }}
                     >
-                      {(item.sizes && item.sizes.length > 0) || (item.category && item.category.toLowerCase() === 'bangles')
-                        ? "Select Size"
-                        : "Add to Cart"}
+                      {wishlistOptionLabel(item) || "Add to Cart"}
                     </button>
                   </div>
                   <button

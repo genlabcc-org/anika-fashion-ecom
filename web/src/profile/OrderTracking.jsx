@@ -3,6 +3,7 @@ import { useParams, useNavigate, useLocation } from "react-router-dom";
 import { supabase } from "../lib/supabase";
 import { orderService, getTrack123Url } from "../services/orderService";
 import { isFromShopCourier } from "../utils/orderUtils";
+import { productSize } from '../utils/productOptions';
 import { useStore } from "../hooks/useStore";
 import Navbar from "../components/SiteHeader";
 import Footer from "../components/SiteFooter";
@@ -747,9 +748,9 @@ export default function OrderTracking() {
                             </div>
                             <div className="track-product-meta">
                               <span>Qty: {qty}</span>
-                              {(item.size || item.color) && (
+                              {(productSize(item.size) || item.color) && (
                                 <span>
-                                  {item.size && ` · Size: ${item.size}`}
+                                  {productSize(item.size) && ` · Size: ${item.size}`}
                                   {item.color && ` · Color: ${item.color}`}
                                 </span>
                               )}

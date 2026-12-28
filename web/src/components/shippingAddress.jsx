@@ -3,6 +3,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { authService } from "../services/authService";
 import { orderService } from "../services/orderService";
 import { emailService } from "../services/emailService";
+import { productSize } from '../utils/productOptions';
 import { useStore } from "../hooks/useStore";
 import { supabase } from "../lib/supabase";
 import { shippingService, normState } from "../services/shippingService";
@@ -1201,7 +1202,7 @@ export default function ShippingAddress() {
                       </div>
                       <div className="checkout-item-details">
                         <h3 className="checkout-item-name">{item.name}</h3>
-                        {item.size && <p className="checkout-item-option">{item.size}</p>}
+                        {productSize(item.size) && <p className="checkout-item-option">{item.size}</p>}
                         {item.color && <p className="checkout-item-option">{item.color}</p>}
                       </div>
                       <div className="checkout-item-price">

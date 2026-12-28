@@ -109,11 +109,9 @@ export default function CategoryPage({ category }) {
   }, [category]);
 
   const sizeOptions = useMemo(() => {
-    if (category === "Rings") return [5, 6, 7, 8, 9, 10, 11];
-    if (category === "Bangles" || category === "Bracelets") return [2.4, 2.6, 2.8];
-    if (category == "Anklets") return [8.0, 8.5, 9.0, 9.5, 10.0, 10.5, 11.0, 11.5];
-    return [];
-  }, [category]);
+    const sizes = new Set(products.flatMap(product => product.sizes || []));
+    return [...sizes].sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
+  }, [products]);
 
   const handleNavClick = (link) => {
 

@@ -772,7 +772,7 @@ const OrderDetails = ({ order, onBack }) => {
       if (!isCod) {
         steps.push({
           label: "Refund",
-          date: "3-5 business days",
+          date: "3 - 5 business days",
           done: false,
           isCancelled: false
         });
