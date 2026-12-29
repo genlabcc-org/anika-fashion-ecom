@@ -4,10 +4,21 @@ import Toast from "../../components/Toast";
 import ExportOrdersModal from "../components/ExportOrdersModal";
 import { useAdmin } from "../../hooks/useAdmin";
 import { useStore } from "../../hooks/useStore";
+import { clean } from "../../utils/customerName";
 import "./Allcustomers.css";
 
 const INITIAL_VISIBLE = 10;
 const LOAD_MORE_COUNT = 20;
+const nameCollator = new Intl.Collator("en-IN", { sensitivity: "base", numeric: true });
+
+const sortOptions = [
+  { field: "name", direction: "ascending", label: "Name A–Z", indicator: "A–Z" },
+  { field: "name", direction: "descending", label: "Name Z–A", indicator: "Z–A" },
+  { field: "orderCount", direction: "descending", label: "Most orders", indicator: "↓" },
+  { field: "orderCount", direction: "ascending", label: "Fewest orders", indicator: "↑" },
+  { field: "totalSpent", direction: "descending", label: "Highest spend", indicator: "↓" },
+  { field: "totalSpent", direction: "ascending", label: "Lowest spend", indicator: "↑" },
+];
 
 const SpinnerIcon = () => (
   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" style={{ verticalAlign: "middle", marginRight: "6px" }}>
@@ -330,6 +341,7 @@ const AllCustomers = ({
 }) => {
   const [selectedIds, setSelectedIds] = useState([]);
   const [customerFilter, setCustomerFilter] = useState("All Customers");
+  const [sort, setSort] = useState(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [visibleCount, setVisibleCount] = useState(INITIAL_VISIBLE);
   const [showFilters, setShowFilters] = useState(false);
@@ -365,8 +377,8 @@ const AllCustomers = ({
     return [...base, ...localCustomers];
   }, [allCustomersProp, customers, localCustomers]);
 
-  const hasActiveFilters =
-    searchQuery.trim() !== "" || customerFilter !== "All Customers";
+  const filtersChanged = customerFilter !== "All Customers" || sort !== null;
+  const hasActiveFilters = searchQuery.trim() !== "" || filtersChanged;
 
   useEffect(() => {
     if (!onSearchDb) return;
@@ -401,8 +413,8 @@ const AllCustomers = ({
 
   /* Filtering */
   const filtered = useMemo(() => {
-    return baseCustomers.filter((c) => {
-      const q = searchQuery.trim().toLowerCase();
+    const q = searchQuery.trim().toLowerCase();
+    const matches = baseCustomers.filter((c) => {
       const matchSearch =
         !q ||
         (c.name || "").toLowerCase().includes(q) ||
@@ -428,7 +440,22 @@ const AllCustomers = ({
 
       return true; // "All Customers"
     });
-  }, [baseCustomers, searchQuery, customerFilter]);
+
+    // Sort the full filtered list before slicing it for desktop and mobile.
+    if (sort) {
+      const direction = sort.direction === "ascending" ? 1 : -1;
+      matches.sort((a, b) => {
+        if (sort.field !== "name") {
+          return direction * (Number(a[sort.field] || 0) - Number(b[sort.field] || 0));
+        }
+        const first = clean(a.name);
+        const second = clean(b.name);
+        if (!first || !second) return Number(!first) - Number(!second);
+        return direction * nameCollator.compare(first, second);
+      });
+    }
+    return matches;
+  }, [baseCustomers, searchQuery, customerFilter, sort]);
 
   const visibleCustomers = filtered.slice(0, visibleCount);
   const hasMore = hasActiveFilters
@@ -437,7 +464,7 @@ const AllCustomers = ({
 
   useEffect(() => {
     setVisibleCount(INITIAL_VISIBLE);
-  }, [searchQuery, customerFilter]);
+  }, [searchQuery, customerFilter, sort]);
 
   useEffect(() => {
     if (!loadingMoreCustomers) {
@@ -595,6 +622,36 @@ const AllCustomers = ({
 
   const displayTotal = hasActiveFilters ? filtered.length : (totalCustomersCount || statsSource.length || filtered.length);
 
+  const renderSortSelect = (field, title) => {
+    const options = field ? sortOptions.filter(option => option.field === field) : sortOptions;
+    return (
+      <select
+        className="ac__select"
+        aria-label={title ? `Sort by ${title}` : "Sort customers"}
+        value={options.includes(sort) ? sort.label : ""}
+        onChange={event => setSort(sortOptions.find(option => option.label === event.target.value) || null)}
+      >
+        <option value="">Recently updated</option>
+        {options.map(option => <option key={option.label}>{option.label}</option>)}
+      </select>
+    );
+  };
+
+  const renderSortHeader = (field, title) => {
+    const active = sort?.field === field;
+    const className = field === "name" ? "ac__th" : "ac__th ac__th--center ac__th--hide-md";
+    return (
+      <th className={className} scope="col" aria-sort={active ? sort.direction : "none"}>
+        <span className="ac__column-sort">
+          {title}
+          {active && <span aria-hidden="true">{sort.indicator}</span>}
+          <ChevronDown />
+          {renderSortSelect(field, title)}
+        </span>
+      </th>
+    );
+  };
+
   return (
     <div className="ac">
       {/* ── Header ── */}
@@ -669,18 +726,22 @@ const AllCustomers = ({
             <line x1="4" y1="6" x2="20" y2="6" /><line x1="8" y1="12" x2="16" y2="12" /><line x1="11" y1="18" x2="13" y2="18" />
           </svg>
           Filters
-          {customerFilter !== "All Customers" && <span className="ac__filter-dot" />}
+          {filtersChanged && <span className="ac__filter-dot" />}
         </button>
 
         <div className={`ac__filters${showFilters ? " ac__filters--open" : ""}`}>
           <div className="ac__select-wrapper">
-            <select className="ac__select" value={customerFilter}
+            <select className="ac__select" aria-label="Filter customers" value={customerFilter}
               onChange={(e) => { setCustomerFilter(e.target.value); setVisibleCount(INITIAL_VISIBLE); }}>
               <option>All Customers</option>
               <option>New this month</option>
               <option>Active Accounts</option>
               <option>Disabled Accounts</option>
             </select>
+            <ChevronDown />
+          </div>
+          <div className="ac__select-wrapper ac__mobile-sort">
+            {renderSortSelect()}
             <ChevronDown />
           </div>
         </div>
@@ -695,10 +756,10 @@ const AllCustomers = ({
                 <th className="ac__th ac__th--check">
                   <input type="checkbox" className="ac__checkbox" checked={allChecked} onChange={toggleAll} disabled={loading} />
                 </th>
-                <th className="ac__th">Customer</th>
+                {renderSortHeader("name", "Customer")}
                 <th className="ac__th ac__th--hide-sm">Contact</th>
-                <th className="ac__th ac__th--center ac__th--hide-md">Orders</th>
-                <th className="ac__th ac__th--center ac__th--hide-md">Total Spent</th>
+                {renderSortHeader("orderCount", "Orders")}
+                {renderSortHeader("totalSpent", "Total Spent")}
                 <th className="ac__th ac__th--center ac__th--hide-lg">Recent Visit</th>
                 <th className="ac__th ac__th--center">Status</th>
                 <th className="ac__th ac__th--center">Action</th>
