@@ -31,6 +31,16 @@ body {
   width: 100%;
 }
 
+/* Let the form shrink below the intrinsic widths of selects and payment logos. */
+.checkout-left-col,
+.checkout-left-content,
+.checkout-right-content,
+.checkout-form fieldset,
+.checkout-field-wrap,
+.checkout-input {
+  min-width: 0;
+}
+
 /* ── LEFT COLUMN (Contact, Delivery, Payment) ──────────────── */
 .checkout-left-col {
   flex: 0 0 58%;
@@ -281,41 +291,43 @@ body {
 
 .checkout-accordion-header {
   display: flex;
-  justify-content: space-between;
-  align-items: center;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
   padding: 16px;
-  cursor: pointer;
   user-select: none;
   width: 100%;
 }
 
+label.checkout-accordion-header,
+.checkout-radio-wrap {
+  cursor: pointer;
+}
+
 .checkout-radio-wrap {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
+  width: 100%;
   gap: 12px;
+  line-height: 20px;
 }
 
 .checkout-radio {
+  flex: none;
+  margin-top: 1px;
   width: 18px;
   height: 18px;
   accent-color: #8b1a24;
   cursor: pointer;
 }
 
-.checkout-accordion-item--cod {
-  position: relative;
-}
-
 .checkout-option-disabled {
-  filter: blur(1px);
   opacity: 0.6;
   pointer-events: none;
 }
 
 .checkout-option-sticker {
-  position: absolute;
-  top: 10px;
-  right: 12px;
+  margin-left: 30px;
   background: #7b1d1d;
   color: #fff;
   font-size: 11px;
@@ -324,8 +336,6 @@ body {
   border-radius: 4px;
   letter-spacing: 0.3px;
   text-transform: uppercase;
-  z-index: 2;
-  pointer-events: none;
 }
 
 .payment-method-name {
@@ -334,39 +344,39 @@ body {
   color: #333;
 }
 
-.payment-card-logos {
-  display: flex;
-  align-items: center;
-  gap: 6px;
+.checkout-payment-options {
+  display: block;
+  margin-top: 2px;
+  color: #666;
+  font-size: 13px;
+  font-weight: 400;
 }
 
-.payment-card-logo-img {
-  height: 20px;
-  width: auto;
+.payment-card-logos {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding-left: 30px;
+}
+
+.payment-card-logos img.payment-card-logo-img {
+  height: 24px;
+  width: 38px;
   border-radius: 3px;
   display: inline-block;
   vertical-align: middle;
   object-fit: contain;
 }
 
-.logo-icon {
-  font-size: 10px;
-  font-weight: 700;
-  padding: 2px 6px;
-  border: 1px solid #dcdad5;
-  border-radius: 3px;
-  background: #ffffff;
-  color: #666666;
-  height: 20px;
-  box-sizing: border-box;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  line-height: 1;
+.payment-card-logos .payment-more-trigger {
+  width: 38px;
+  height: 24px;
 }
 
 .checkout-accordion-body {
-  padding: 16px 20px 20px 46px;
+  padding: 16px;
   font-size: 13.5px;
   color: #555;
   border-top: 1px solid #e1dcd5;
@@ -516,6 +526,8 @@ body {
 
 .checkout-item-details {
   flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .checkout-item-name {
@@ -539,39 +551,10 @@ body {
   color: #333;
 }
 
-/* Discount Panel */
-.checkout-discount-wrap {
-  display: flex;
-  gap: 10px;
-  margin-bottom: 24px;
-  padding-bottom: 24px;
-  border-bottom: 1px solid #e1dcd5;
-}
-
-.discount-input {
-  flex: 1;
-  background-color: #ffffff;
-}
-
-.checkout-discount-btn {
-  padding: 0 16px;
-  background-color: #e3e3e3;
-  border: 1px solid #d3d3d3;
-  border-radius: 5px;
-  font-size: 13.5px;
-  font-weight: 550;
-  color: #333;
-  cursor: pointer;
-  transition: background-color 0.2s;
-  height: 46px;
-}
-
-.checkout-discount-btn:hover {
-  background-color: #d6d6d6;
-}
-
 /* Price Calculations */
 .checkout-summary-box {
+  padding-top: 20px;
+  border-top: 1px solid #e1dcd5;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -582,11 +565,6 @@ body {
   justify-content: space-between;
   font-size: 13.5px;
   color: #555;
-}
-
-.checkout-summary-row.discount-row {
-  color: #8b1a24;
-  font-weight: 600;
 }
 
 .gst-faded-row,
@@ -718,5 +696,12 @@ body {
   .pin-field {
     flex: 1 1 100% !important;
     width: 100% !important;
+  }
+}
+
+@media (max-width: 480px) {
+  .checkout-left-col,
+  .checkout-right-col {
+    padding-inline: 16px;
   }
 }

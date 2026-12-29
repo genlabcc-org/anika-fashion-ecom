@@ -3,12 +3,12 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { useStore } from "../hooks/useStore";
 import SiteHeader from "../components/SiteHeader";
 import SiteFooter from "../components/SiteFooter";
-import Toast from "../components/Toast";
 import { SkeletonProductCard } from "../components/ui/Skeleton";
 import { productService } from "../services/productService";
 import SEO from "../components/SEO";
 import "./categorypage.css";
 
+import { ALL_PRODUCTS, rankProducts, searchResultLabel } from "../utils/productSearch";
 import { getNavPath } from "../services/categoryRoute";
 
 const DESKTOP_ITEMS_PER_PAGE = 9;
@@ -21,7 +21,9 @@ const ProductSkeleton = () => <SkeletonProductCard />;
 
 export default function CategoryPage({ category }) {
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const globalSearch = category === ALL_PRODUCTS;
+  const urlQuery = searchParams.get("q") || "";
   const subcategoryParam = searchParams.get("sub") || "";
 
   // Viewport detection for responsive items per page (Desktop: 9, Mobile: 10)
@@ -46,16 +48,14 @@ export default function CategoryPage({ category }) {
   const fetchProductsByCategory = useStore(state => state.fetchProductsByCategory);
   const wishlistItems = useStore(state => state.wishlistItems);
   const toggleWishlist = useStore(state => state.toggleWishlist);
-  const addToCart = useStore(state => state.addToCart);
   const setSelectedProduct = useStore(state => state.setSelectedProduct);
 
   const allCategories = useStore(state => state.categories)
-  const fetchCategories = useStore(state => state.fetchCategories);
   const wishlistProductIds = useMemo(() => new Set(wishlistItems.map(w => String(w.id))), [wishlistItems]);
 
   // Search and filter states
-  const [searchInput, setSearchInput] = useState("");
-  const [searchQuery, setSearchQuery] = useState("");
+  const [searchQuery, setSearchQuery] = useState(urlQuery);
+  const [searchFailed, setSearchFailed] = useState(false);
   const [stockStatus, setStockStatus] = useState({ inStock: true, outOfStock: showOutOfStock });
   const [selectedSizes, setSelectedSizes] = useState([]);
   const [priceFrom, setPriceFrom] = useState("");
@@ -66,8 +66,6 @@ export default function CategoryPage({ category }) {
   const [sortMenuOpen, setSortMenuOpen] = useState(true);
   const [filterPanelOpen, setFilterPanelOpen] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
-  const [toastMessage, setToastMessage] = useState("");
-  const [toastType, setToastType] = useState("success");
 
   // Keep stockStatus in sync if admin toggles showOutOfStock
   useEffect(() => {
@@ -79,33 +77,37 @@ export default function CategoryPage({ category }) {
 
   // Fetch products from database through store (cached automatically)
   useEffect(() => {
-    fetchProductsByCategory(category);
+    let cancelled = false;
+    setSearchFailed(false);
+    fetchProductsByCategory(category).catch(() => {
+      if (!cancelled) setSearchFailed(true);
+    });
+    return () => { cancelled = true; };
   }, [category, fetchProductsByCategory]);
-
-  useEffect(() => {
-    fetchCategories();
-  }, [fetchCategories]);
 
   const DEFAULT_CATEGORIES = ["Rings", "Earrings", "Bracelets", "Bangles", "Necklaces", "Anklets"];
 
   const categoryOptions = useMemo(() => {
     const customNames = (allCategories || [])
+      .filter(c => c.is_active !== false)
       .map(c => c.name)
       .filter(Boolean)
       .filter(name => !DEFAULT_CATEGORIES.some(d => d.toLowerCase() === name.toLowerCase()))
-    return [...DEFAULT_CATEGORIES, ...customNames];
+    return [ALL_PRODUCTS, ...DEFAULT_CATEGORIES, ...customNames];
   }, [allCategories]);
 
 
-  // Reset filters when category changes
   useEffect(() => {
-    setSearchInput("");
-    setSearchQuery("");
+    setSearchQuery(urlQuery);
+    setCurrentPage(1);
+  }, [category, urlQuery]);
+
+  // Keep filters while refining a query in the same category.
+  useEffect(() => {
     setSelectedSizes([]);
     setPriceFrom("");
     setPriceTo("");
     setSortBy("featured");
-    setCurrentPage(1);
   }, [category]);
 
   const sizeOptions = useMemo(() => {
@@ -121,34 +123,25 @@ export default function CategoryPage({ category }) {
     }
 
     navigate(getNavPath(link, allCategories));
-    // if (link === "Home") navigate("/");
-    // else if (link === category) window.scrollTo({ top: 0, behavior: "smooth" });
-    // else navigate(`/${link.toLowerCase()}`);
   };
 
-  const showToast = (message, type = "success") => {
-    setToastMessage(message);
-    setToastType(type);
-  };
-
-  const handleWishlistToggle = async (e, product) => {
+  const handleWishlistToggle = (e, product) => {
     e.stopPropagation();
-    const isWishlisted = wishlistProductIds.has(String(product.id));
-    await toggleWishlist({ ...product, category });
-    if (isWishlisted) {
-      showToast("Removed from wishlist", "info");
-    } else {
-      showToast("Added to wishlist", "success");
-    }
+    toggleWishlist(product);
   };
 
   const handleCategorySelect = (e) => {
     const value = e.target.value;
-    if (value !== category) navigate(getNavPath(value, allCategories));
+    if (value === category) return;
+    const path = value === ALL_PRODUCTS ? "/category/all" : getNavPath(value, allCategories);
+    navigate(searchQuery.trim() ? `${path}?q=${encodeURIComponent(searchQuery.trim())}` : path);
   };
 
   const handleSearchSubmit = () => {
-    setSearchQuery(searchInput);
+    const params = new URLSearchParams(searchParams);
+    if (searchQuery.trim()) params.set("q", searchQuery.trim());
+    else params.delete("q");
+    setSearchParams(params, { replace: true });
     setCurrentPage(1);
   };
 
@@ -157,8 +150,12 @@ export default function CategoryPage({ category }) {
   };
 
   const handleClearSearch = () => {
-    setSearchInput("");
     setSearchQuery("");
+    if (urlQuery) {
+      const params = new URLSearchParams(searchParams);
+      params.delete("q");
+      setSearchParams(params, { replace: true });
+    }
     setCurrentPage(1);
   };
 
@@ -180,7 +177,8 @@ export default function CategoryPage({ category }) {
 
   // Filter and sort products
   const filteredProducts = useMemo(() => {
-    let result = products.filter(product => {
+    const matches = searchQuery.trim() ? rankProducts(products, searchQuery) : products;
+    let result = matches.filter(product => {
       // Filter by subcategory URL parameter if present (?sub=SubcategoryName)
       if (subcategoryParam.trim()) {
         const targetSub = subcategoryParam.trim().toLowerCase();
@@ -188,13 +186,6 @@ export default function CategoryPage({ category }) {
         if (pSub !== targetSub) {
           return false;
         }
-      }
-
-      if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase();
-        const matchesName = product.name?.toLowerCase().includes(q);
-        const matchesDesc = product.desc?.toLowerCase().includes(q);
-        if (!matchesName && !matchesDesc) return false;
       }
 
       const isProdOutOfStock =
@@ -291,13 +282,13 @@ export default function CategoryPage({ category }) {
       ...product,
       price: `₹${product.price}.00`,
       original: hasMrp ? `₹${product.compare_price}.00` : "",
-      category
+      category: product.category || category
     };
     setSelectedProduct(formattedProduct);
     navigate(`/product/${product.productId || product.id}`);
   };
 
-  const navCategoryPath = getNavPath(category, allCategories);
+  const navCategoryPath = globalSearch ? "/category/all" : getNavPath(category, allCategories);
   const seoTitle = subcategoryParam
     ? `${subcategoryParam} - ${category} Collection`
     : `${category} Collection`;
@@ -323,12 +314,13 @@ export default function CategoryPage({ category }) {
   return (
     <div className="categorypage-root">
       <SEO
-        title={seoTitle}
+        title={globalSearch ? "Search jewellery" : seoTitle}
+        noindex={globalSearch || !!urlQuery}
         description={seoDescription}
         keywords={[category.toLowerCase(), `${category.toLowerCase()} jewellery`, 'handcrafted jewellery', 'luxury fashion jewellery', 'anika jewellery']}
         canonical={navCategoryPath}
         breadcrumbs={seoBreadcrumbs}
-        schema={itemListSchema}
+        schema={globalSearch ? null : itemListSchema}
       />
       <SiteHeader activeLink={category} onLinkClick={handleNavClick} />
 
@@ -346,16 +338,15 @@ export default function CategoryPage({ category }) {
             <input
               type="text"
               placeholder={`Search ${category.toLowerCase()}...`}
-              value={searchInput}
+              value={searchQuery}
               onChange={(e) => {
-                setSearchInput(e.target.value);
                 setSearchQuery(e.target.value);
                 setCurrentPage(1);
               }}
               onKeyDown={handleSearchKeyDown}
               className="search-input-field"
             />
-            {searchInput && (
+            {searchQuery && (
               <button type="button" onClick={handleClearSearch} className="search-input-clear-btn">✕</button>
             )}
             <button type="button" onClick={handleSearchSubmit} className="search-input-submit-btn">
@@ -526,7 +517,7 @@ export default function CategoryPage({ category }) {
           <nav className="breadcrumbs-nav-panel">
             <span onClick={() => navigate("/")} className="breadcrumb-nav-link">Home</span>
             <span className="breadcrumb-nav-separator">/</span>
-            <span onClick={() => navigate(getNavPath(category, allCategories))} className="breadcrumb-nav-link">{category}</span>
+            <span onClick={() => navigate(navCategoryPath)} className="breadcrumb-nav-link">{category}</span>
             {subcategoryParam && (
               <>
                 <span className="breadcrumb-nav-separator">/</span>
@@ -537,7 +528,7 @@ export default function CategoryPage({ category }) {
 
           <div className="search-results-summary-header">
             <h2 className="search-query-results-title">
-              {searchQuery || (subcategoryParam ? `${category} — ${subcategoryParam}` : `All ${category}`)}
+              {searchQuery || (globalSearch ? ALL_PRODUCTS : subcategoryParam ? `${category} — ${subcategoryParam}` : `All ${category}`)}
             </h2>
             <span className="search-results-divider-line"></span>
             <span className="search-results-count-badge">
@@ -551,6 +542,10 @@ export default function CategoryPage({ category }) {
               {Array.from({ length: 7 }).map((_, i) => (
                 <ProductSkeleton key={i} />
               ))}
+            </div>
+          ) : searchFailed ? (
+            <div className="results-empty-state-card" role="alert">
+              Search unavailable. Please refresh and try again.
             </div>
           ) : currentItems.length === 0 ? (
             // ─── Empty State ───────────────────────────────────────
@@ -569,8 +564,7 @@ export default function CategoryPage({ category }) {
               </p>
               {products.length > 0 && (
                 <button type="button" onClick={() => {
-                  setSearchInput("");
-                  setSearchQuery("");
+                  handleClearSearch();
                   setSelectedSizes([]);
                   setStockStatus({ inStock: true, outOfStock: showOutOfStock });
                   setPriceFrom("");
@@ -586,6 +580,7 @@ export default function CategoryPage({ category }) {
             <>
               <div className="product-results-grid">
                 {currentItems.map(product => {
+                  const label = searchResultLabel(product, searchQuery);
                   const isWishlisted = wishlistProductIds.has(String(product.id));
                   const isProdOutOfStock =
                     product.isOutOfStock ||
@@ -690,7 +685,6 @@ export default function CategoryPage({ category }) {
         </main>
       </div>
 
-      <Toast message={toastMessage} type={toastType} onClose={() => setToastMessage("")} />
       <SiteFooter />
     </div>
   );

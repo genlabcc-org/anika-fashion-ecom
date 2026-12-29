@@ -3,7 +3,6 @@ import { Swiper, SwiperSlide } from "swiper/react";
 import { Navigation } from "swiper/modules";
 import { useRef } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { supabase } from '../lib/supabase';
 import { productService } from "../services/productService";
 import { getProductPrice } from '../utils/productPrice';
 import { resolveSelection } from '../utils/productOptions';
@@ -258,6 +257,7 @@ export default function ProductPage({ onBack }) {
   const setSelectedProduct = useStore(state => state.setSelectedProduct);
   const loadProductById = useStore(state => state.loadProductById);
   const categories = useStore(state => state.categories);
+  const cartBusy = useStore(state => state.loadingCart || state.sessionLoading);
   const addToCart = useStore(state => state.addToCart);
   const toggleWishlist = useStore(state => state.toggleWishlist);
   const wishlistItems = useStore(state => state.wishlistItems);
@@ -620,7 +620,7 @@ export default function ProductPage({ onBack }) {
     [cat, setSelectedProduct, navigate]
   );
 
-  const handleBuyNow = useCallback(async () => {
+  const handleBuyNow = useCallback(() => {
     if (isSizeRequired && !selectedSize) {
       setSizeError(true);
       setTimeout(() => setSizeError(false), 2000);
@@ -629,11 +629,6 @@ export default function ProductPage({ onBack }) {
     }
     if (isOutOfStock) {
       showToast("Selected item is out of stock", "error");
-      return;
-    }
-    const { data: { session } } = await supabase.auth.getSession();
-    if (!session) {
-      navigate("/account/signup");
       return;
     }
     if (!canAddToCart) return;
@@ -658,7 +653,7 @@ export default function ProductPage({ onBack }) {
         }
       }
     });
-  }, [isSizeRequired, selectedSize, isOutOfStock, displayName, payPrice, strikePrice, qty, dynamicThumbs, selectedVariant, displayImage, cat, displaySku, selectedProduct, selectedColor, canAddToCart, navigate]);
+  }, [isSizeRequired, selectedSize, isOutOfStock, displayName, payPrice, hasMrp, strikePrice, qty, dynamicThumbs, selectedVariant, displayImage, cat, displaySku, selectedProduct, selectedColor, canAddToCart, navigate]);
 
   const handleShare = useCallback(async () => {
     const targetId = selectedProduct?.productId || selectedProduct?.id;
@@ -926,13 +921,13 @@ export default function ProductPage({ onBack }) {
 
             <div className="pp-cart-row">
               <div className="pp-qty">
-                <button onClick={() => handleQtyChange(-1)} aria-label="Decrease quantity">−</button>
+                <button disabled={qty <= 1} onClick={() => handleQtyChange(-1)} aria-label="Decrease quantity">−</button>
                 <span>{qty}</span>
-                <button onClick={() => handleQtyChange(1)} aria-label="Increase quantity">+</button>
+                <button disabled={stockCount != null && qty >= stockCount} onClick={() => handleQtyChange(1)} aria-label="Increase quantity">+</button>
               </div>
               <button
                 className="pp-cart-btn"
-                disabled={!productPrices || isOutOfStock}
+                disabled={cartBusy || !productPrices || isOutOfStock}
                 onClick={async () => {
                   if (isSizeRequired && !selectedSize) {
                     setSizeError(true);
@@ -958,7 +953,6 @@ export default function ProductPage({ onBack }) {
                       category: cat,
                     };
                     await addToCart(cartProductPayload, qty, sizeParam, colorParam);
-                    showToast(`Added "${displayName}" to cart!`);
                   }
                 }}
               >

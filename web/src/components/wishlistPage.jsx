@@ -17,6 +17,7 @@ export default function WishlistPage({ onBack }) {
   const wishlistItems = useStore((state) => state.wishlistItems);
   const removeFromWishlist = useStore((state) => state.removeFromWishlist);
   const removeSelectedFromWishlist = useStore((state) => state.removeSelectedFromWishlist);
+  const cartBusy = useStore(state => state.loadingCart || state.sessionLoading);
   const addToCart = useStore((state) => state.addToCart);
   const setSelectedProduct = useStore((state) => state.setSelectedProduct);
 
@@ -76,7 +77,6 @@ export default function WishlistPage({ onBack }) {
       image: item.image,
       category: item.category,
     });
-    showToast(`Added "${item.name}" to cart!`);
   };
 
   const handleViewProduct = (item) => {
@@ -213,6 +213,7 @@ export default function WishlistPage({ onBack }) {
                     )}
                     <button
                       type="button"
+                      disabled={cartBusy && !wishlistOptionLabel(item)}
                       onClick={() => handleAddToCart(item)}
                       style={{
                         marginTop: "8px",

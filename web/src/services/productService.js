@@ -436,7 +436,7 @@ export const productService = {
     try {
       const { data, error } = await supabase
         .from('products')
-        .select('product_id, name, description, price, compare_price, stock, image_url, images, sizes, colors, has_variants, subcategory_id, category_id, category_ids, subcategories(name), product_variants(price, compare_price, stock, images, size, color, is_active)')
+        .select('*, subcategories(name), product_variants(sku, price, compare_price, stock, images, size, color, is_active)')
         .or(`category_id.eq.${catData.category_id},category_ids.cs.{${catData.category_id}}`)
         .eq('is_active', true)
         .order('created_at', { ascending: false });
@@ -454,7 +454,7 @@ export const productService = {
     if (!queryData) {
       const { data, error } = await supabase
         .from('products')
-        .select('product_id, name, description, price, compare_price, stock, image_url, images, sizes, colors, has_variants, subcategory_id, category_id, category_ids, product_variants(price, compare_price, stock, images, size, color, is_active)')
+        .select('*, product_variants(sku, price, compare_price, stock, images, size, color, is_active)')
         .or(`category_id.eq.${catData.category_id},category_ids.cs.{${catData.category_id}}`)
         .eq('is_active', true)
         .order('created_at', { ascending: false });
@@ -608,71 +608,22 @@ export const productService = {
     return data || [];
   },
 
-  /**
-   * Searches active products by name or SKU ID.
-   * @param {string} query
-   * @param {number} limit
-   * @returns {Promise<any[]>}
-   */
-  async searchProductsByName(query, limit = 6) {
-    const q = String(query || '').trim();
-    if (!q) return [];
-    const safe = q.replace(/[%_,()]/g, '').trim();
-    if (!safe) return [];
-
-    // 1. Search products table by name OR product-level SKU
-    const { data, error } = await supabase
-      .from('products')
-      .select('*, categories!category_id(name), product_variants(price, compare_price, stock, sku, images)')
-      .eq('is_active', true)
-      .or(`name.ilike.%${safe}%,sku.ilike.%${safe}%`)
-      .order('created_at', { ascending: false })
-      .limit(limit);
-
-    if (error) throw error;
-
-    let results = data || [];
-
-    // 2. Also search product_variants by SKU if limit is not reached
-    if (results.length < limit) {
-      try {
-        const existingIds = new Set(results.map((p) => p.product_id));
-        const { data: variantMatches } = await supabase
-          .from('product_variants')
-          .select('product_id')
-          .eq('is_active', true)
-          .ilike('sku', `%${safe}%`)
-          .limit(limit);
-
-        const newIds = (variantMatches || [])
-          .map((v) => v.product_id)
-          .filter((id) => id && !existingIds.has(id));
-
-        if (newIds.length > 0) {
-          const { data: extraProducts } = await supabase
-            .from('products')
-            .select('*, categories!category_id(name), product_variants(price, compare_price, stock, sku, images)')
-            .eq('is_active', true)
-            .in('product_id', newIds)
-            .limit(limit - results.length);
-
-          if (extraProducts && extraProducts.length > 0) {
-            results = [...results, ...extraProducts];
-          }
-        }
-      } catch (varErr) {
-        console.warn('Variant SKU search warning:', varErr);
-      }
+  // Read the catalog once per search session, never once per keystroke.
+  // Product columns include optional tags/keywords on catalogs that have them.
+  async getSearchCatalog() {
+    const products = [];
+    const pageSize = 1000;
+    while (true) {
+      const { data, error } = await supabase.from('products')
+        .select('*, categories!category_id(name), subcategories(name), product_variants(sku, price, compare_price, stock, images, size, color, is_active)')
+        .eq('is_active', true)
+        .order('created_at', { ascending: false })
+        .order('product_id', { ascending: false })
+        .range(products.length, products.length + pageSize - 1);
+      if (error) throw error;
+      products.push(...data);
+      if (data.length < pageSize) return products;
     }
-
-    return results;
-  },
-
-  /**
-   * Alias for searchProductsByName.
-   */
-  async searchProducts(query, limit = 6) {
-    return this.searchProductsByName(query, limit);
   },
 
   async uploadSubcategoryImage(filePath, file, cacheControl = '31536000') {

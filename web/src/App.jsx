@@ -18,6 +18,8 @@ import HomePage from './components/HomePage';
 import ProductDetails from './components/ProductDetails';
 import CategoryPage from "./product/categorypage";
 import WishlistPage from './components/wishlistPage'; // ← added
+import CartDrawer from "./components/CartDrawer";
+import Toast from "./components/Toast";
 import Cartpage from './components/CartPage';
 
 import Terms from './components/Policies/Term';
@@ -30,6 +32,7 @@ import FAQ from './components/Policies/FAQ';
 import AdminRoute from "./components/AdminRoute";
 import Dashboard from "./admin/pages/Dashboard";
 
+import { ALL_PRODUCTS } from "./utils/productSearch";
 import { getNavPath } from "./services/categoryRoute";
 
 
@@ -105,6 +108,27 @@ function LegacyProductRedirect() {
   return <Navigate to="/" replace />;
 }
 
+function WishlistNotification() {
+  const notice = useStore(state => state.wishlistNotice);
+  const dismiss = useStore(state => state.dismissWishlistNotice);
+  const location = useLocation();
+
+  useEffect(() => {
+    if (notice) return () => dismiss(notice);
+  }, [location.key, notice, dismiss]);
+
+  if (!notice) return null;
+  return (
+    <Toast
+      key={`${notice.productId}-${notice.type}`}
+      message={notice.message}
+      type={notice.type}
+      duration={3000}
+      onClose={() => dismiss(notice)}
+    />
+  );
+}
+
 function App() {
   const initAuth = useStore(state => state.initAuth);
 
@@ -115,6 +139,8 @@ function App() {
   return (
     <BrowserRouter>
       <ScrollToTop />
+      <CartDrawer />
+      <WishlistNotification />
       <Routes>
         <Route
           path="/"
@@ -141,6 +167,7 @@ function App() {
         <Route path="/anklets" element={<CategoryPage category="Anklets" />} />
         <Route path="/hip-accessories" element={<CategoryPage category="Hip Accessories" />} />
 
+        <Route path="/category/all" element={<CategoryPage category={ALL_PRODUCTS} />} />
         <Route path="/category/:slug" element={<CategoryBySlug />} />
         <Route path="/:slug" element={<CategoryBySlug />} />
 
