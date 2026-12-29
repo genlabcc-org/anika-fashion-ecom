@@ -3,7 +3,6 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { useStore } from "../hooks/useStore";
 import SiteHeader from "../components/SiteHeader";
 import SiteFooter from "../components/SiteFooter";
-import Toast from "../components/Toast";
 import { SkeletonProductCard } from "../components/ui/Skeleton";
 import { productService } from "../services/productService";
 import SEO from "../components/SEO";
@@ -67,8 +66,6 @@ export default function CategoryPage({ category }) {
   const [sortMenuOpen, setSortMenuOpen] = useState(true);
   const [filterPanelOpen, setFilterPanelOpen] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
-  const [toastMessage, setToastMessage] = useState("");
-  const [toastType, setToastType] = useState("success");
 
   // Keep stockStatus in sync if admin toggles showOutOfStock
   useEffect(() => {
@@ -128,20 +125,9 @@ export default function CategoryPage({ category }) {
     navigate(getNavPath(link, allCategories));
   };
 
-  const showToast = (message, type = "success") => {
-    setToastMessage(message);
-    setToastType(type);
-  };
-
-  const handleWishlistToggle = async (e, product) => {
+  const handleWishlistToggle = (e, product) => {
     e.stopPropagation();
-    const isWishlisted = wishlistProductIds.has(String(product.id));
-    await toggleWishlist(product);
-    if (isWishlisted) {
-      showToast("Removed from wishlist", "info");
-    } else {
-      showToast("Added to wishlist", "success");
-    }
+    toggleWishlist(product);
   };
 
   const handleCategorySelect = (e) => {
@@ -699,7 +685,6 @@ export default function CategoryPage({ category }) {
         </main>
       </div>
 
-      <Toast message={toastMessage} type={toastType} onClose={() => setToastMessage("")} />
       <SiteFooter />
     </div>
   );

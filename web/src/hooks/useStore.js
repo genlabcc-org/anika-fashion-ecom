@@ -90,6 +90,7 @@ export const useStore = create((set, get) => ({
   cartError: '',
   cartItems: readGuestItems(GUEST_CART),
   wishlistItems: readGuestItems(GUEST_WISHLIST),
+  wishlistNotice: null,
   loadingCart: false,
   loadingWishlist: false,
 
@@ -193,6 +194,7 @@ export const useStore = create((set, get) => ({
           cartError: '',
           cartItems: [],
           wishlistItems: [],
+          wishlistNotice: null,
           loadingCart: false,
           loadingWishlist: false,
           orders: [],
@@ -845,7 +847,11 @@ export const useStore = create((set, get) => ({
   },
 
   // --- Wishlist Actions ---
-  toggleWishlist: async (product) => {
+  dismissWishlistNotice: (notice) => {
+    if (get().wishlistNotice === notice) set({ wishlistNotice: null });
+  },
+
+  toggleWishlist: async (product, { notify = true } = {}) => {
     const user = get().user;
     const productId = product.productId || product.id || product.product_id;
     if (!productId) return;
@@ -860,11 +866,20 @@ export const useStore = create((set, get) => ({
           await wishlistService.addWishlistItem(user.id, productId);
         }
         const updatedItems = await wishlistService.getWishlistItems(user.id);
+        if (get().user?.id !== user.id) return false;
+        if (updatedItems.some(matchesProduct) === exists) {
+          throw new Error('Wishlist change was not confirmed');
+        }
         set({ wishlistItems: updatedItems, loadingWishlist: false });
       } catch (err) {
         console.error('Error toggling wishlist:', err);
-        set({ loadingWishlist: false });
-        alert("Failed to toggle wishlist item. Please sign out and sign in again to refresh your session.");
+        if (get().user?.id === user.id) {
+          set({
+            loadingWishlist: false,
+            wishlistNotice: { productId, type: 'error', message: 'Unable to update your wishlist. Please try again.' },
+          });
+        }
+        return false;
       }
     } else {
       // Guest local update
@@ -895,6 +910,15 @@ export const useStore = create((set, get) => ({
       set({ wishlistItems: localWishlist });
       saveGuestItems(GUEST_WISHLIST, localWishlist);
     }
+
+    if (notify) {
+      set({
+        wishlistNotice: exists
+          ? { productId, type: 'info', message: 'Item removed from wishlist.' }
+          : { productId, type: 'success', message: 'Item added to Wishlist!' },
+      });
+    }
+    return !exists;
   },
 
   removeFromWishlist: async (productId) => {

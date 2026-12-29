@@ -19,6 +19,7 @@ import ProductDetails from './components/ProductDetails';
 import CategoryPage from "./product/categorypage";
 import WishlistPage from './components/wishlistPage'; // ← added
 import CartDrawer from "./components/CartDrawer";
+import Toast from "./components/Toast";
 import Cartpage from './components/CartPage';
 
 import Terms from './components/Policies/Term';
@@ -107,6 +108,27 @@ function LegacyProductRedirect() {
   return <Navigate to="/" replace />;
 }
 
+function WishlistNotification() {
+  const notice = useStore(state => state.wishlistNotice);
+  const dismiss = useStore(state => state.dismissWishlistNotice);
+  const location = useLocation();
+
+  useEffect(() => {
+    if (notice) return () => dismiss(notice);
+  }, [location.key, notice, dismiss]);
+
+  if (!notice) return null;
+  return (
+    <Toast
+      key={`${notice.productId}-${notice.type}`}
+      message={notice.message}
+      type={notice.type}
+      duration={3000}
+      onClose={() => dismiss(notice)}
+    />
+  );
+}
+
 function App() {
   const initAuth = useStore(state => state.initAuth);
 
@@ -118,6 +140,7 @@ function App() {
     <BrowserRouter>
       <ScrollToTop />
       <CartDrawer />
+      <WishlistNotification />
       <Routes>
         <Route
           path="/"

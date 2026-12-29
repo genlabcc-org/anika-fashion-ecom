@@ -49,7 +49,7 @@ export default function Toast({ message, type = "info", onClose, duration = 4000
   return (
     <div className={`toast-container toast-${type} ${visible ? "toast-show" : "toast-hide"}`}>
       {icon}
-      <span className="toast-message">{message}</span>
+      <span className="toast-message" role={type === "error" ? "alert" : "status"}>{message}</span>
       <button className="toast-close" onClick={dismiss} aria-label="Close">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
           <line x1="18" y1="6" x2="6" y2="18" strokeLinecap="round" />

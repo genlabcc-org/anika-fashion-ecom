@@ -97,14 +97,15 @@ export default function CartPage() {
     for (const item of moved) {
       if (!saved.has(String(item.productId))) {
         saved.add(String(item.productId));
-        await toggleWishlist({
+        const added = await toggleWishlist({
           productId: item.productId,
           name: item.name,
           price: item.price,
           originalPrice: item.originalPrice,
           category: item.category,
           img: item.image
-        });
+        }, { notify: false });
+        if (!added) return;
       }
     }
     await removeSelectedFromCart(selectedIds);

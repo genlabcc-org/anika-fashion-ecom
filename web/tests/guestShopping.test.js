@@ -197,3 +197,40 @@ test('account cart checks before writing, handles a sellout and never confirms a
   assert.match(useStore.getState().cartError, /out of stock/);
   assert.equal(useStore.getState().addedCartItemId, null);
 });
+
+test('wishlist notifications follow guest changes and an old dismissal cannot hide a new addition', async t => {
+  mockStorage(t);
+  const { useStore } = await guestStore(t);
+  const { toggleWishlist, dismissWishlistNotice } = useStore.getState();
+  await toggleWishlist({ id: 1 });
+  const first = useStore.getState().wishlistNotice;
+  assert.equal(first.message, 'Item added to Wishlist!');
+  await toggleWishlist({ id: 2 });
+  dismissWishlistNotice(first);
+  assert.equal(useStore.getState().wishlistNotice.productId, 2);
+  await toggleWishlist({ id: 2 });
+  const removal = useStore.getState().wishlistNotice;
+  assert.equal(removal.type, 'info');
+  dismissWishlistNotice(removal);
+  await toggleWishlist({ id: 3 }, { notify: false });
+  assert.equal(useStore.getState().wishlistNotice, null);
+});
+
+test('account wishlist success needs a confirmed addition', async t => {
+  mockStorage(t);
+  const { useStore, server } = await guestStore(t);
+  const { wishlistService } = await server.ssrLoadModule('/src/services/wishlistService.js');
+  useStore.setState({ user: { id: 'shopper' } });
+  const { toggleWishlist } = useStore.getState();
+  t.mock.method(console, 'error', () => {});
+  wishlistService.addWishlistItem = async () => { throw new Error('offline'); };
+  assert.equal(await toggleWishlist({ id: 7 }), false);
+  assert.equal(useStore.getState().wishlistNotice.type, 'error');
+  wishlistService.addWishlistItem = async () => {};
+  wishlistService.getWishlistItems = async () => [];
+  assert.equal(await toggleWishlist({ id: 7 }), false);
+  assert.equal(useStore.getState().wishlistNotice.type, 'error');
+  wishlistService.getWishlistItems = async () => [{ id: '7' }];
+  assert.equal(await toggleWishlist({ id: 7 }), true);
+  assert.equal(useStore.getState().wishlistNotice.message, 'Item added to Wishlist!');
+});
