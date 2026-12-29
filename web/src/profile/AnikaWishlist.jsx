@@ -19,6 +19,7 @@ export default function AnikaWishlist() {
   const wishlistItems = useStore((state) => state.wishlistItems);
 
   const removeFromWishlist = useStore((state) => state.removeFromWishlist);
+  const cartBusy = useStore(state => state.loadingCart || state.sessionLoading);
   const addToCart = useStore((state) => state.addToCart);
   const setSelectedProduct = useStore((state) => state.setSelectedProduct);
 
@@ -187,6 +188,7 @@ export default function AnikaWishlist() {
                     <div className="aw-item-actions">
                       <button
                         className="aw-cart-btn"
+                        disabled={cartBusy && !wishlistOptionLabel(item)}
                         onClick={() => handleAddToCart(item)}
                       >
                         {wishlistOptionLabel(item) || "Add to Cart"}

@@ -92,7 +92,12 @@ export default function OtpVerify() {
         isLinkEmailFlow ? "WhatsApp linked & login successful!" : "Login successful!",
         "success"
       );
-      setTimeout(() => navigate("/profile"), 1200);
+      const checkout = location.state?.checkout;
+      if (checkout) {
+        navigate("/shipping", { state: checkout, replace: true });
+      } else {
+        setTimeout(() => navigate("/profile"), 1200);
+      }
     } catch (error) {
       showToast(error?.message || "Invalid or expired OTP.", "error");
       setLoading(false);

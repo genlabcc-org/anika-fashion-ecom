@@ -1,6 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { authService } from "../services/authService";
+import { cartService } from "../services/cartService";
+import { stockError } from "../utils/cartStock";
+import { sameCartVariant } from "../utils/guestShopping";
 import { orderService } from "../services/orderService";
 import { emailService } from "../services/emailService";
 import { productSize } from '../utils/productOptions';
@@ -72,13 +75,15 @@ const emptyForm = {
 // const serviceabilityPromiseCache = {};
 
 export default function ShippingAddress() {
+  const location = useLocation();
+  const draft = location.state?.draft;
   const [addresses, setAddresses] = useState([]);
   const [selectedId, setSelectedId] = useState(null);
-  const [form, setForm] = useState(emptyForm);
+  const [form, setForm] = useState(draft?.form || emptyForm);
   const shippingNumber = getIndianShippingNumber(form.mobile);
   const [errors, setErrors] = useState({});
   const [toast, setToast] = useState({ message: "", type: "" });
-  const [userId, setUserId] = useState(null);
+  const userId = useStore(state => state.user?.id);
 
   // Submission Guard Refs & State (Step 2 hardening)
   const submittingRef = useRef(false);
@@ -95,8 +100,8 @@ export default function ShippingAddress() {
 
   // Shopify layout states
   const [paymentMethod, setPaymentMethod] = useState('RAZORPAY'); // Default payment method RAZORPAY
-  const [billingSame, setBillingSame] = useState(true);
-  const [emailNews, setEmailNews] = useState(true);
+  const [billingSame, setBillingSame] = useState(draft?.billingSame ?? true);
+  const [emailNews, setEmailNews] = useState(draft?.emailNews ?? true);
   const [discountInput, setDiscountInput] = useState("");
   const [appliedDiscount, setAppliedDiscount] = useState(null);
 
@@ -107,8 +112,6 @@ export default function ShippingAddress() {
   const [pinState, setPinState] = useState(null);
 
   const navigate = useNavigate();
-  const location = useLocation();
-  const hasAddresses = addresses.length > 0;
   const selectedAddress = addresses.find((a) => a.address_id === selectedId);
 
   const isCODAvailable = false;
@@ -130,6 +133,7 @@ export default function ShippingAddress() {
       const data = await orderService.getAddresses(user.id);
       if (data && data.length > 0) {
         setAddresses(data);
+        if (draft?.form) return;
         // Default to first address
         const addr = data[0];
         setSelectedId(addr.address_id);
@@ -160,12 +164,11 @@ export default function ShippingAddress() {
   useEffect(() => {
     authService.getSession().then((session) => {
       if (session) {
-        setUserId(session.user.id);
         const emailVal = session.user.email || "";
         const phoneDigits = getIndianShippingNumber(session.user.phone);
         setForm(f => ({
           ...f,
-          email: emailVal,
+          email: f.email || emailVal,
           ...(phoneDigits && !f.mobile ? { mobile: phoneDigits } : {}),
         }));
         fetchAddresses(emailVal);
@@ -274,9 +277,28 @@ export default function ShippingAddress() {
   const checkoutProduct = location.state?.product;
   const selectedCartItems = location.state?.selectedItems;
   const cartItems = useStore((state) => state.cartItems);
+  // After OTP the account cart has database IDs in place of guest IDs.
   const checkoutItems = checkoutProduct
     ? [checkoutProduct]
-    : (selectedCartItems && selectedCartItems.length > 0 ? selectedCartItems : cartItems);
+    : selectedCartItems?.length
+      ? selectedCartItems.map(item => cartItems.find(row =>
+          sameCartVariant(row, item.productId, item.size, item.color)
+        ) || item)
+      : cartItems;
+
+  const signInForCheckout = () => {
+    navigate('/account/signup', {
+      state: {
+        phone: shippingNumber,
+        email: form.email,
+        checkout: {
+          product: checkoutProduct,
+          selectedItems: checkoutProduct ? undefined : checkoutItems,
+          draft: { form, billingSame, emailNews },
+        },
+      },
+    });
+  };
 
   // If customer changes shipping address details, reset the session attempt ID so a fresh rate/order is prepared
   useEffect(() => {
@@ -346,10 +368,17 @@ export default function ShippingAddress() {
 
     try {
       const session = await authService.getSession();
-      const currentUserId = session?.user?.id || userId;
+      const warning = stockError(await cartService.checkStock(checkoutItems));
+      if (warning) {
+        submittingRef.current = false;
+        setIsProcessingPayment(false);
+        showToast(warning, 'error');
+        return;
+      }
+      const currentUserId = session?.user?.id;
       if (!currentUserId) {
         submittingRef.current = false;
-        showToast("You must be logged in to place an order.", "error");
+        signInForCheckout();
         setIsProcessingPayment(false);
         return;
       }
@@ -830,7 +859,7 @@ export default function ShippingAddress() {
                     <div className="checkout-section-header">
                       <h2 className="checkout-section-title">Contact</h2>
                       {!userId && (
-                        <a href="/account/login" className="checkout-signin-link">Sign in</a>
+                        <button type="button" onClick={signInForCheckout} className="checkout-signin-link">Sign in</button>
                       )}
                     </div>
 
@@ -1164,13 +1193,13 @@ export default function ShippingAddress() {
                   <button
                     type="submit"
                     className="checkout-pay-btn"
-                    disabled={isOrderCompleted || isProcessingPayment || !ratesLoaded}
+                    disabled={isOrderCompleted || isProcessingPayment || sessionLoading || loadingCart || !ratesLoaded}
                   >
                     {isOrderCompleted
                       ? "Confirming your order..."
                       : isProcessingPayment
                         ? "Processing..."
-                        : (paymentMethod === "COD" ? "Place order" : "Pay now")}
+                        : !userId ? "Sign in to continue" : (paymentMethod === "COD" ? "Place order" : "Pay now")}
                   </button>
                 </div>
 

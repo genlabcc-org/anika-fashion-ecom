@@ -10,6 +10,7 @@ import SEO from "../components/SEO";
 
 export default function JewelrySignup() {
   const location = useLocation();
+  const checkout = location.state?.checkout;
   const [mode, setMode] = useState(location.state?.mode || "whatsapp");
   const [phone, setPhone] = useState(location.state?.phone || "");
   const [email, setEmail] = useState(location.state?.email || "");
@@ -51,6 +52,7 @@ export default function JewelrySignup() {
           () =>
             navigate("/account/otp-verify", {
               state: {
+                checkout,
                 channel: "whatsapp",
                 flow: result.flow,
                 phone: result.phone,
@@ -84,7 +86,7 @@ export default function JewelrySignup() {
         setTimeout(
           () =>
             navigate("/account/otp-verify", {
-              state: { channel: "email", email: cleanEmail },
+              state: { checkout, channel: "email", email: cleanEmail },
             }),
           1200
         );
@@ -95,7 +97,7 @@ export default function JewelrySignup() {
         setTimeout(
           () =>
             navigate("/account/otp-verify", {
-              state: { channel: "email", email: cleanEmail },
+              state: { checkout, channel: "email", email: cleanEmail },
             }),
           1200
         );
@@ -120,7 +122,7 @@ export default function JewelrySignup() {
           </div>
         </Link>
         <div className="jewelry-form-wrapper">
-          <h2 className="jewelry-title">Get Started Now</h2>
+          <h2 className="jewelry-title">{checkout ? "Verify to continue" : "Get Started Now"}</h2>
 
           <AuthOtpInput
             mode={mode}
@@ -149,7 +151,9 @@ export default function JewelrySignup() {
           </button>
 
           <p className="jewelry-signup-text">
-            Already have an account? <a href="/account/login">Sign In</a>
+            {checkout
+              ? "Verify your number or email to sign in or create an account and return to checkout."
+              : <>Already have an account? <a href="/account/login">Sign In</a></>}
           </p>
         </div>
       </div>

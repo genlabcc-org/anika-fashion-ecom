@@ -7,6 +7,7 @@ import { wishlistService } from '../services/wishlistService';
 import { authService } from '../services/authService';
 import { orderService } from '../services/orderService';
 import { settingsService } from '../services/settingsService';
+import { capCart, maxCartQty } from '../utils/cartStock';
 import { getProductOptions } from '../utils/productOptions';
 import {
   GUEST_CART, GUEST_WISHLIST, readGuestItems, saveGuestItems,
@@ -40,6 +41,23 @@ const loadPdCache = () => {
   return {};
 };
 
+// Recheck saved quantities before merging old guest carts into an account.
+async function getCartChanges(userId, guest, account) {
+  const changes = guestCartChanges(userId, guest, account);
+  const merged = [...account];
+  for (const { product_id: productId, size, color, qty } of changes) {
+    const index = merged.findIndex(row => sameCartVariant(row, productId, size, color));
+    if (index < 0) merged.push({ productId, size, color, qty });
+    else merged[index] = { ...merged[index], qty };
+  }
+  const checked = changes.length ? await cartService.checkStock(merged) : merged;
+  return capCart(checked, account.length).flatMap(({ productId, size, color, qty, stock }, index) =>
+    stock && qty > 0 && qty !== account[index]?.qty
+      ? [{ user_id: userId, product_id: productId, size: size || '', color: color || '', qty }]
+      : []
+  );
+}
+
 export const useStore = create((set, get) => ({
   // --- Authentication State ---
   session: null,
@@ -64,6 +82,8 @@ export const useStore = create((set, get) => ({
   showOutOfStock: settingsService.getShowOutOfStockSync(),
 
   // --- Cart and Wishlist ---
+  addedCartItemId: null,
+  cartError: '',
   cartItems: readGuestItems(GUEST_CART),
   wishlistItems: readGuestItems(GUEST_WISHLIST),
   loadingCart: false,
@@ -120,6 +140,10 @@ export const useStore = create((set, get) => ({
         await get().syncCartAndWishlist(session.user.id);
         get().checkAdminStatus(session.user.id);
         await get().syncProfileFromMetadata(session.user);
+      } else if (get().cartItems.length) {
+        const items = capCart(await cartService.checkStock(get().cartItems));
+        saveGuestItems(GUEST_CART, items);
+        set({ cartItems: items });
       }
     } catch (err) {
       console.error('Failed to initialize auth in store:', err);
@@ -161,6 +185,8 @@ export const useStore = create((set, get) => ({
           user: null,
           isAdmin: false,
           adminChecked: false,
+          addedCartItemId: null,
+          cartError: '',
           cartItems: [],
           wishlistItems: [],
           loadingCart: false,
@@ -678,89 +704,85 @@ export const useStore = create((set, get) => ({
   },
 
   // --- Cart Actions ---
-  addToCart: async (product, qty = 1, size = null, color = null) => {
-    const user = get().user;
+  closeCartDrawer: () => set({ addedCartItemId: null, cartError: '' }),
+  clearCartError: () => set({ cartError: '' }),
+
+  addToCart: async (product, qty = 1, size = '', color = '') => {
     const productId = product.productId || product.id || product.product_id;
-    if (!productId) return;
-    // The database uses empty strings for missing options.
-    const normSize = size || '';
-    const normColor = color || '';
-    if (user) {
-      set({ loadingCart: true });
-      try {
-        const existingItem = get().cartItems.find(
-          item => sameCartVariant(item, productId, normSize, normColor)
-        );
-
-        if (existingItem) {
-          const newQty = existingItem.qty + qty;
-          await cartService.updateCartItemQty(existingItem.id, newQty);
-        } else {
-          await cartService.addCartItem(user.id, productId, qty, normSize, normColor);
-        }
-
-        const updatedItems = await cartService.getCartItems(user.id);
-        set({ cartItems: updatedItems, loadingCart: false });
-      } catch (err) {
-        console.error('Error adding to database cart:', err);
-        set({ loadingCart: false });
-        alert("Failed to add product to cart. Please sign out and sign in again to refresh your session.");
-      }
-    } else {
-      // Guest local update
-      const localCart = [...get().cartItems];
-      const existingIdx = localCart.findIndex(
-        item => sameCartVariant(item, productId, normSize, normColor)
-      );
-
-      if (existingIdx > -1) {
-        const item = localCart[existingIdx];
-        localCart[existingIdx] = { ...item, qty: item.qty + qty };
-      } else {
-        const itemPrice = parsePrice(product.price);
-        const rawMrp = parsePrice(product.originalPrice || product.original || product.compare_price || 0);
-        const originalPrice = rawMrp > itemPrice ? rawMrp : 0;
-        localCart.push({
-          id: `guest_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
-          productId,
-          name: product.name,
-          price: itemPrice,
-          originalPrice: originalPrice,
-          category: product.category,
-          qty,
-          size: normSize,
-          color: normColor,
-          image: product.img || product.image || (product.images && product.images[0]) || '/src/assets/cart/bangle1.webp',
-          deliveryDate: '2 - 3 Days'
-        });
-      }
-      set({ cartItems: localCart });
-      saveGuestItems(GUEST_CART, localCart);
-    }
+    if (!productId || !Number.isSafeInteger(qty) || qty < 1) return;
+    const existing = get().cartItems.find(item => sameCartVariant(item, productId, size, color));
+    const price = parsePrice(product.price);
+    const mrp = parsePrice(product.originalPrice || product.original || product.compare_price);
+    const item = existing || {
+      productId,
+      name: product.name,
+      price,
+      originalPrice: mrp > price ? mrp : 0,
+      category: product.category,
+      size: size || '',
+      color: color || '',
+      image: product.img || product.image || product.images?.[0] || '/src/assets/cart/bangle1.webp',
+      deliveryDate: '2 - 3 Days',
+    };
+    return get().setCartQuantity(item, (existing?.qty || 0) + qty, true);
   },
 
-  updateCartQty: async (itemId, qty) => {
-    const user = get().user;
-    if (user) {
-      set({ loadingCart: true });
-      try {
-        await cartService.updateCartItemQty(itemId, qty);
-        const updatedItems = await cartService.getCartItems(user.id);
-        set({ cartItems: updatedItems, loadingCart: false });
-      } catch (err) {
-        console.error('Error updating cart item quantity:', err);
-        set({ loadingCart: false });
+  updateCartQty: (itemId, qty) => {
+    const item = get().cartItems.find(row => row.id === itemId);
+    if (item) return get().setCartQuantity(item, qty, false);
+  },
+
+  setCartQuantity: async (item, qty, openDrawer) => {
+    const { user, cartItems, loadingCart, sessionLoading } = get();
+    if (loadingCart || sessionLoading || !Number.isSafeInteger(qty) || qty < 1) return;
+    // Take the lock before the first await so rapid taps cannot race the stock check.
+    set({ loadingCart: true, cartError: '' });
+    try {
+      const { productId, size, color } = item;
+      const matches = row => sameCartVariant(row, productId, size, color);
+      const related = cartItems.filter(row => String(row.productId) === String(productId));
+      if (!item.id) related.push(item);
+      const checked = await cartService.checkStock(related);
+      if (get().user?.id !== user?.id || get().cartItems !== cartItems) return;
+      const current = checked.find(matches);
+      const max = maxCartQty(current, checked);
+      const refreshed = cartItems.map(row => checked.find(i => i.id === row.id) || row);
+      if (qty > max) {
+        const inCart = current.stock - max + (item.qty || 0);
+        set({
+          cartItems: refreshed,
+          cartError: !current.stock ? 'This item is out of stock.'
+            : inCart ? `Only ${current.stock} in stock. You already have ${inCart} in your cart.`
+              : `Only ${current.stock} in stock. Please reduce the quantity.`,
+        });
+        return;
       }
-    } else {
-      const localCart = get().cartItems.map(item =>
-        item.id === itemId ? { ...item, qty: Math.max(1, qty) } : item
-      );
-      set({ cartItems: localCart });
-      saveGuestItems(GUEST_CART, localCart);
+
+      let updated;
+      if (user) {
+        if (item.id) await cartService.updateCartItemQty(item.id, qty);
+        else await cartService.addCartItem(user.id, productId, qty, size, color);
+        updated = await cartService.getCartItems(user.id);
+      } else {
+        const changed = { ...current, qty, id: item.id || `guest_${Date.now()}_${Math.random().toString(36).slice(2)}` };
+        updated = refreshed.map(row => matches(row) ? changed : row);
+        if (!item.id) updated.push(changed);
+        saveGuestItems(GUEST_CART, updated);
+      }
+      if (get().user?.id !== user?.id) return;
+      const saved = updated.find(matches);
+      if (!saved || saved.qty !== qty) throw new Error('Cart change was not saved');
+      set({ cartItems: updated, ...(openDrawer && { addedCartItemId: saved.id }) });
+    } catch (error) {
+      console.error('Cart update failed:', error);
+      set({ cartError: 'Unable to update your cart. Please try again.' });
+    } finally {
+      if (get().user?.id === user?.id) set({ loadingCart: false });
     }
   },
 
   removeFromCart: async (itemId) => {
+    set({ cartError: '' });
     const user = get().user;
     if (user) {
       set({ loadingCart: true });
@@ -770,7 +792,7 @@ export const useStore = create((set, get) => ({
         set({ cartItems: updatedItems, loadingCart: false });
       } catch (err) {
         console.error('Error removing from cart:', err);
-        set({ loadingCart: false });
+        set({ loadingCart: false, cartError: 'Unable to remove this item. Please try again.' });
       }
     } else {
       const localCart = get().cartItems.filter(item => item.id !== itemId);
@@ -909,7 +931,8 @@ export const useStore = create((set, get) => ({
         const guest = readGuestItems(key);
         items = await fetchItems(userId);
         if (get().user?.id !== userId) return;
-        const changes = getChanges(userId, guest, items);
+        const changes = await getChanges(userId, guest, items);
+        if (get().user?.id !== userId) return;
         if (changes.length) {
           await upsert(changes);
           if (get().user?.id !== userId) return;
@@ -928,7 +951,7 @@ export const useStore = create((set, get) => ({
 
     await Promise.all([
       syncList(GUEST_CART, 'cartItems', 'loadingCart',
-        cartService.getCartItems, guestCartChanges, cartService.syncCartItems),
+        cartService.getCartItems, getCartChanges, cartService.syncCartItems),
       syncList(GUEST_WISHLIST, 'wishlistItems', 'loadingWishlist',
         wishlistService.getWishlistItems, guestWishlistChanges, wishlistService.syncWishlistItems),
     ]);

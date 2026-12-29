@@ -1,3 +1,4 @@
+import { cartVariant, withStock } from '../utils/cartStock';
 import { supabase } from '../lib/supabase';
 
 /** Strip currency symbols & commas so "₹1,299" → 1299 */
@@ -26,6 +27,17 @@ const getOriginalImageUrl = (url) => {
 };
 
 export const cartService = {
+  async checkStock(items) {
+    if (!items.length) return [];
+    const ids = [...new Set(items.map(item => String(item.productId)))];
+    const { data, error } = await supabase.from('products')
+      .select('product_id, stock, is_active, has_variants, product_variants(variant_id, size, color, stock, is_active)')
+      .in('product_id', ids);
+    if (error) throw error;
+    const products = new Map(data.map(product => [String(product.product_id), product]));
+    return items.map(item => withStock(item, products.get(String(item.productId))));
+  },
+
   /**
    * Retrieves all cart items for a user.
    * @param {string} userId
@@ -47,6 +59,7 @@ export const cartService = {
           id: item.id,
           productId: item.product_id,
           name: 'Product',
+          stock: 0,
           price: 0,
           originalPrice: 0,
           category: '',
@@ -58,17 +71,7 @@ export const cartService = {
         };
       }
 
-      const variants = product.product_variants || [];
-      let matchedVariant = null;
-      if (variants.length > 0) {
-        matchedVariant = variants.find(v => {
-          const matchSize = item.size ? String(v.size || '').trim().toLowerCase() === String(item.size).trim().toLowerCase() : true;
-          const matchColor = item.color ? String(v.color || '').trim().toLowerCase() === String(item.color).trim().toLowerCase() : true;
-          return matchSize && matchColor;
-        }) || variants.find(v => {
-          return item.size ? String(v.size || '').trim().toLowerCase() === String(item.size).trim().toLowerCase() : true;
-        }) || variants[0];
-      }
+      const matchedVariant = cartVariant(product, item);
 
       let price = 0;
       let originalPrice = 0;
@@ -91,7 +94,7 @@ export const cartService = {
 
       const sku = matchedVariant?.sku || product.sku || '';
 
-      return {
+      return withStock({
         id: item.id,
         productId: item.product_id,
         name: product.name || '',
@@ -104,7 +107,7 @@ export const cartService = {
         color: item.color || '',
         image: getOriginalImageUrl(image),
         deliveryDate: "2 - 3 days"
-      };
+      }, product, matchedVariant);
     });
   },
 

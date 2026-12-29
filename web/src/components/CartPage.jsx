@@ -4,23 +4,47 @@ import Navbar from "./SiteHeader"
 import Footer from "./SiteFooter"
 import { useNavigate } from "react-router-dom";
 import WishlistPage from "./wishlistPage";
+import { maxCartQty, stockError } from '../utils/cartStock';
 import { productSize } from '../utils/productOptions';
 import { useStore } from "../hooks/useStore";
 import { getOriginalImageUrl } from '../utils/imageUtils';
 import { getNavPath } from "../services/categoryRoute";
 import SEO from "./SEO";
 
+function CartQuantity({ item, items, busy, onChange }) {
+  const max = maxCartQty(item, items);
+  const choices = Array.from({ length: Math.min(max, 10) }, (_, i) => i + 1);
+  if (!choices.includes(item.qty)) choices.push(item.qty);
+  return (
+    <>
+      <select
+        className="qty-select"
+        aria-label={`Quantity of ${item.name}`}
+        disabled={busy || !max}
+        value={item.qty}
+        onChange={event => onChange(item.id, Number(event.target.value))}
+      >
+        {choices.map(n => (
+          <option key={n} value={n} disabled={n > max}>Qty: {n}</option>
+        ))}
+      </select>
+      {item.stock === 0 && <span>Out of stock</span>}
+    </>
+  );
+}
+
 export default function CartPage() {
   const categories = useStore((state) => state.categories);
   const cartItems = useStore((state) => state.cartItems);
   const wishlistItems = useStore((state) => state.wishlistItems);
   const updateCartQty = useStore((state) => state.updateCartQty);
-  const removeFromCart = useStore((state) => state.removeFromCart);
+  const cartBusy = useStore(state => state.loadingCart || state.sessionLoading);
   const removeSelectedFromCart = useStore((state) => state.removeSelectedFromCart);
   const toggleWishlist = useStore((state) => state.toggleWishlist);
 
   const [selectedIds, setSelectedIds] = useState([]);
   const selectedItems = cartItems.filter((i) => selectedIds.includes(i.id));
+  const warning = stockError(selectedItems);
   const [toast, setToast] = useState("");
   const [showWishlist, setShowWishlist] = useState(false);
 
@@ -59,10 +83,6 @@ export default function CartPage() {
     setSelectedIds((prev) =>
       prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
     );
-  };
-
-  const updateQty = async (id, val) => {
-    await updateCartQty(id, val);
   };
 
   const deleteSelected = async () => {
@@ -161,7 +181,7 @@ export default function CartPage() {
                     <button
                       className="cart-delete-btn"
                       onClick={deleteSelected}
-                      disabled={selectedIds.length === 0}
+                      disabled={cartBusy || selectedIds.length === 0}
                       aria-label="Delete selected"
                     >
                       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -174,7 +194,7 @@ export default function CartPage() {
                     <button
                       className="cart-wishlist-btn"
                       onClick={moveToWishlist}
-                      disabled={selectedIds.length === 0}
+                      disabled={cartBusy || selectedIds.length === 0}
                     >
                       Move To Wishlist
                     </button>
@@ -201,15 +221,7 @@ export default function CartPage() {
                           )}
                         </div>
                         <div className="cart-item-qty">
-                          <select
-                            value={item.qty}
-                            onChange={(e) => updateQty(item.id, parseInt(e.target.value))}
-                            className="qty-select"
-                          >
-                            {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => (
-                              <option key={n} value={n}>Qty: {n}</option>
-                            ))}
-                          </select>
+                          <CartQuantity item={item} items={cartItems} busy={cartBusy} onChange={updateCartQty} />
                         </div>
                         {(productSize(item.size) || item.color) && (
                           <div className="cart-item-variant-meta" style={{ display: "flex", alignItems: "center", gap: "10px", fontSize: "0.85rem", color: "#666", marginTop: "4px" }}>
@@ -260,10 +272,11 @@ export default function CartPage() {
                   <span>Grand Total</span>
                   <span>₹{grandTotal.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                 </div>
+                {!cartBusy && warning && <p role="alert">{warning}</p>}
                 <button
                   className="checkout-btn"
                   onClick={() => navigate("/shipping", { state: { selectedItems } })}
-                  disabled={selectedItems.length === 0}
+                  disabled={cartBusy || !!warning || selectedItems.length === 0}
                 >
                   Checkout {selectedItems.length > 0 ? `(${selectedItems.length})` : ''}
                 </button>

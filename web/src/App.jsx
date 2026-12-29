@@ -18,6 +18,7 @@ import HomePage from './components/HomePage';
 import ProductDetails from './components/ProductDetails';
 import CategoryPage from "./product/categorypage";
 import WishlistPage from './components/wishlistPage'; // ← added
+import CartDrawer from "./components/CartDrawer";
 import Cartpage from './components/CartPage';
 
 import Terms from './components/Policies/Term';
@@ -115,6 +116,7 @@ function App() {
   return (
     <BrowserRouter>
       <ScrollToTop />
+      <CartDrawer />
       <Routes>
         <Route
           path="/"
