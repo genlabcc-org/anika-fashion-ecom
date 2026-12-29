@@ -8,6 +8,7 @@ import { authService } from '../services/authService';
 import { orderService } from '../services/orderService';
 import { settingsService } from '../services/settingsService';
 import { capCart, maxCartQty } from '../utils/cartStock';
+import { ALL_PRODUCTS, productSearchFields } from '../utils/productSearch';
 import { getProductOptions } from '../utils/productOptions';
 import {
   GUEST_CART, GUEST_WISHLIST, readGuestItems, saveGuestItems,
@@ -32,6 +33,8 @@ const VISIT_THROTTLE_MS = 15 * 60 * 1000;
 const inflightPd = new Map();
 const inflightProfileSyncs = new Map();
 let authInitialized = false;
+let catalogRequest;
+const SEARCH_TTL_MS = 2 * 60 * 1000;
 
 /** Clean up legacy stale cache from localStorage and return empty session cache */
 const loadPdCache = () => {
@@ -79,6 +82,7 @@ export const useStore = create((set, get) => ({
   productDetails: loadPdCache(), // { productId: { cachedAt, images, base, variants } } (session cache, 5-min TTL)
   loadingCategories: false,
   loadingProducts: false,
+  searchLoadedAt: 0,
   showOutOfStock: settingsService.getShowOutOfStockSync(),
 
   // --- Cart and Wishlist ---
@@ -280,19 +284,27 @@ export const useStore = create((set, get) => ({
 
   // Caching Products by Category
   fetchProductsByCategory: async (categoryName) => {
-    if (get().products[categoryName]) return get().products[categoryName];
-    set({ loadingProducts: true });
-    try {
-      const productsData = await productService.getProductsByCategoryName(categoryName);
-      const mapped = (productsData || []).map(p => {
-        const variants = p.product_variants || [];
-        const hasVariants = !!p.has_variants && variants.length > 0;
+    const globalSearch = categoryName === ALL_PRODUCTS;
+    const cached = get().products[categoryName];
+    if (cached && (!globalSearch || Date.now() - get().searchLoadedAt < SEARCH_TTL_MS)) return cached;
+    if (globalSearch && catalogRequest) return catalogRequest;
 
-        const sellingPrice = hasVariants
-          ? Math.min(...variants.map(v => Number(v.price) || Infinity).filter(isFinite))
+    const load = async () => {
+      const [productsData, categories] = await Promise.all([
+        globalSearch ? productService.getSearchCatalog() : productService.getProductsByCategoryName(categoryName),
+        get().fetchCategories(),
+      ]);
+      const mapped = (productsData || []).map(p => {
+        const category = globalSearch ? p.categories?.name || '' : categoryName;
+        const variants = (p.product_variants || []).filter(v => v.is_active !== false);
+        const hasVariants = !!p.has_variants;
+        const prices = variants.map(v => Number(v.price)).filter(price => price > 0);
+
+        const sellingPrice = hasVariants && prices.length
+          ? Math.min(...prices)
           : (Number(p.price) || 0);
 
-        const mrp = hasVariants
+        const mrp = hasVariants && variants.length
           ? Math.max(...variants.map(v => Number(v.compare_price) || 0))
           : (Number(p.compare_price) || 0);
 
@@ -314,6 +326,9 @@ export const useStore = create((set, get) => ({
           img: firstVariantImage || p.image_url || (p.images && p.images[0]) || '/src/assets/cart/bangle1.webp',
           images: productImgs,
           name: p.name,
+          sku: p.sku || variants.find(v => v.sku)?.sku || '',
+          category,
+          searchFields: productSearchFields({ ...p, category }, categories),
           desc: p.description || '',
           description: p.description || '',
           price: sellingPrice,
@@ -333,14 +348,22 @@ export const useStore = create((set, get) => ({
           ...state.products,
           [categoryName]: mapped
         },
-        loadingProducts: false
+        ...(globalSearch && { searchLoadedAt: Date.now() }),
       }));
       return mapped;
-    } catch (err) {
+    };
+
+    set({ loadingProducts: true });
+    const request = load().catch(err => {
       console.error(`Error fetching products for category ${categoryName}:`, err);
-      set({ loadingProducts: false });
+      if (globalSearch) throw err;
       return [];
-    }
+    }).finally(() => {
+      if (globalSearch) catalogRequest = null;
+      set({ loadingProducts: false });
+    });
+    if (globalSearch) catalogRequest = request;
+    return request;
   },
 
   invalidateProductsCache: () => set({ products: {}, productDetails: {} }),

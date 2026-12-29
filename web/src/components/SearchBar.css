@@ -150,8 +150,18 @@
   flex-direction: column;
 }
 
+.sb-view-all {
+  padding: 12px 14px;
+  text-align: left;
+  font: 600 14px Inter, sans-serif;
+  color: #7b1d1d;
+  background: #fdf5f6;
+  border-bottom: 1px solid #f2e3e4;
+}
+
 .sb-item {
   display: flex;
+  width: 100%;
   align-items: center;
   gap: 12px;
   padding: 10px 14px;

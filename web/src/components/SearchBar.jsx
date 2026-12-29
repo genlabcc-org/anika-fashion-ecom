@@ -1,100 +1,8 @@
 import React, { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
-import { productService } from "../services/productService";
+import { ALL_PRODUCTS, rankProducts, searchResultLabel } from "../utils/productSearch";
 import { useStore } from "../hooks/useStore";
 import "./SearchBar.css";
-
-// Helper to safely parse images whether array, JSON string, or single string
-const parseImages = (imgs) => {
-  if (!imgs) return [];
-  if (Array.isArray(imgs)) return imgs;
-  if (typeof imgs === "string") {
-    try {
-      const parsed = JSON.parse(imgs);
-      if (Array.isArray(parsed)) return parsed;
-    } catch {
-      return [imgs];
-    }
-  }
-  return [];
-};
-
-/**
- * Maps a raw product row from Supabase search to the storefront product shape.
- * Lowest variant price (>0) is used for variant products.
- * First variant image -> image_url -> images[0] is used for display.
- */
-export function mapSearchProduct(p) {
-  const variants = p.product_variants || [];
-  const hasVariants = !!p.has_variants && variants.length > 0;
-
-  // Variant lowest price (>0) or fallback to base price
-  const validVariantPrices = variants
-    .map((v) => Number(v.price))
-    .filter((pr) => !isNaN(pr) && pr > 0);
-
-  const sellingPrice =
-    hasVariants && validVariantPrices.length > 0
-      ? Math.min(...validVariantPrices)
-      : Number(p.price) || 0;
-
-  const validComparePrices = variants
-    .map((v) => Number(v.compare_price))
-    .filter((cp) => !isNaN(cp) && cp > 0);
-
-  const comparePrice =
-    hasVariants && validComparePrices.length > 0
-      ? Math.max(...validComparePrices)
-      : Number(p.compare_price) || 0;
-
-  // First variant image -> image_url -> images[0]
-  const firstVariantWithImages = hasVariants
-    ? variants.find((v) => parseImages(v.images).length > 0)
-    : null;
-
-  const firstVariantImage = firstVariantWithImages
-    ? parseImages(firstVariantWithImages.images)[0]
-    : null;
-
-  const productImgs = parseImages(p.images).length > 0
-    ? parseImages(p.images)
-    : p.image_url
-    ? [p.image_url]
-    : [];
-
-  const displayImg =
-    firstVariantImage ||
-    p.image_url ||
-    (productImgs.length > 0 ? productImgs[0] : null) ||
-    "/src/assets/cart/bangle1.webp";
-
-  const categoryName = p.categories?.name || p.category || "";
-
-  const totalStock = hasVariants
-    ? variants.reduce((sum, v) => sum + (Number(v.stock) || 0), 0)
-    : Number(p.stock) || 0;
-
-  const matchedVariantSku = variants.find((v) => v.sku)?.sku;
-  const productSku = p.sku || matchedVariantSku || "";
-
-  return {
-    id: p.product_id || p.id,
-    productId: p.product_id || p.id,
-    name: p.name,
-    sku: productSku,
-    desc: p.description || "",
-    price: sellingPrice,
-    compare_price: comparePrice,
-    img: displayImg,
-    images: productImgs,
-    category: categoryName,
-    has_variants: hasVariants,
-    sizes: p.sizes || variants.map((v) => v.size).filter(Boolean),
-    stock: totalStock > 0 ? "in-stock" : "out-of-stock",
-    stockQty: totalStock,
-    isOutOfStock: totalStock <= 0,
-  };
-}
 
 export default function SearchBar({
   className = "",
@@ -104,12 +12,13 @@ export default function SearchBar({
 }) {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState([]);
+  const [failed, setFailed] = useState(false);
   const [loading, setLoading] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
 
   const containerRef = useRef(null);
   const inputRef = useRef(null);
-  const requestIdRef = useRef(0);
+  const fetchProducts = useStore(s => s.fetchProductsByCategory);
 
   const navigate = useNavigate();
   const setSelectedProduct = useStore((s) => s.setSelectedProduct);
@@ -145,8 +54,9 @@ export default function SearchBar({
   useEffect(() => {
     const trimmed = query.trim();
 
+    setResults([]);
+    setFailed(false);
     if (trimmed.length < 2) {
-      setResults([]);
       setLoading(false);
       setIsOpen(false);
       return;
@@ -154,31 +64,32 @@ export default function SearchBar({
 
     setLoading(true);
     setIsOpen(true);
-
-    const currentReqId = ++requestIdRef.current;
-
+    let cancelled = false;
     const timer = setTimeout(async () => {
       try {
-        const rawResults = await productService.searchProductsByName(trimmed, 6);
-        if (currentReqId !== requestIdRef.current) return;
-        const mapped = (rawResults || []).map(mapSearchProduct);
-        const filtered = showOutOfStock ? mapped : mapped.filter((p) => !p.isOutOfStock);
-        setResults(filtered);
-      } catch (err) {
-        if (currentReqId !== requestIdRef.current) return;
-        console.error("Product search error:", err);
-        setResults([]);
+        const catalog = await fetchProducts(ALL_PRODUCTS);
+        if (cancelled) return;
+        const visible = showOutOfStock ? catalog : catalog.filter(p => !p.isOutOfStock);
+        setResults(rankProducts(visible, trimmed));
+      } catch {
+        if (!cancelled) setFailed(true);
       } finally {
-        if (currentReqId === requestIdRef.current) {
-          setLoading(false);
-        }
+        if (!cancelled) setLoading(false);
       }
-    }, 300);
+    }, 200);
 
     return () => {
+      cancelled = true;
       clearTimeout(timer);
     };
-  }, [query]);
+  }, [query, showOutOfStock, fetchProducts]);
+
+  const viewResults = () => {
+    if (query.trim().length < 2) return;
+    setIsOpen(false);
+    onClose?.();
+    navigate(`/category/all?q=${encodeURIComponent(query.trim())}`);
+  };
 
   const handleSelectProduct = (product) => {
     setSelectedProduct(product);
@@ -191,7 +102,7 @@ export default function SearchBar({
     if (onClose) {
       onClose();
     }
-    navigate("/product");
+    navigate(`/product/${product.productId || product.id}`);
   };
 
   const handleKeyDown = (e) => {
@@ -202,10 +113,8 @@ export default function SearchBar({
         onClose();
       }
     } else if (e.key === "Enter") {
-      if (results.length > 0 && isOpen) {
-        e.preventDefault();
-        handleSelectProduct(results[0]);
-      }
+      e.preventDefault();
+      viewResults();
     }
   };
 
@@ -241,7 +150,7 @@ export default function SearchBar({
           ref={inputRef}
           type="text"
           className="sb-input"
-          placeholder="Search by product name or SKU ID..."
+          placeholder="Search jewellery, styles or SKU…"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onFocus={() => {
@@ -251,7 +160,7 @@ export default function SearchBar({
           autoComplete="off"
           autoCorrect="off"
           spellCheck="false"
-          aria-label="Search products by name or SKU"
+          aria-label="Search products by keyword or SKU"
         />
 
         {query.length > 0 && (
@@ -267,32 +176,34 @@ export default function SearchBar({
       </div>
 
       {showDropdown && (
-        <div className="sb-dropdown" role="listbox">
+        <div className="sb-dropdown">
           {loading ? (
             <div className="sb-status sb-status--loading">
               <span className="sb-spinner" aria-hidden="true" />
               <span>Searching...</span>
             </div>
+          ) : failed ? (
+            <div className="sb-status" role="alert">Search unavailable. Please try again.</div>
           ) : results.length === 0 ? (
             <div className="sb-status sb-status--empty">
               No products found
             </div>
           ) : (
             <div className="sb-results-list">
-              {results.map((product) => {
+              <button type="button" className="sb-view-all" onClick={viewResults}>
+                View all {results.length} {results.length === 1 ? 'result' : 'results'} →
+              </button>
+              {results.slice(0, 6).map((product) => {
+                const label = searchResultLabel(product, query) || product.category;
                 const formattedPrice =
                   "₹" + Number(product.price || 0).toLocaleString("en-IN");
 
                 return (
-                  <div
+                  <button
+                    type="button"
                     key={product.id}
                     className="sb-item"
                     onClick={() => handleSelectProduct(product)}
-                    role="option"
-                    tabIndex={0}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") handleSelectProduct(product);
-                    }}
                   >
                     <img
                       src={product.img}
@@ -313,9 +224,9 @@ export default function SearchBar({
                         )}
                       </div>
                       <div className="sb-item-meta">
-                        {product.category && (
+                        {label && (
                           <span className="sb-item-category">
-                            {product.category}
+                            {label}
                           </span>
                         )}
                         <span className="sb-item-price">{formattedPrice}</span>
@@ -336,7 +247,7 @@ export default function SearchBar({
                         )}
                       </div>
                     </div>
-                  </div>
+                  </button>
                 );
               })}
             </div>

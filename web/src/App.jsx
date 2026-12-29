@@ -31,6 +31,7 @@ import FAQ from './components/Policies/FAQ';
 import AdminRoute from "./components/AdminRoute";
 import Dashboard from "./admin/pages/Dashboard";
 
+import { ALL_PRODUCTS } from "./utils/productSearch";
 import { getNavPath } from "./services/categoryRoute";
 
 
@@ -143,6 +144,7 @@ function App() {
         <Route path="/anklets" element={<CategoryPage category="Anklets" />} />
         <Route path="/hip-accessories" element={<CategoryPage category="Hip Accessories" />} />
 
+        <Route path="/category/all" element={<CategoryPage category={ALL_PRODUCTS} />} />
         <Route path="/category/:slug" element={<CategoryBySlug />} />
         <Route path="/:slug" element={<CategoryBySlug />} />
 
