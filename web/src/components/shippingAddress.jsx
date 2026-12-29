@@ -102,9 +102,6 @@ export default function ShippingAddress() {
   const [paymentMethod, setPaymentMethod] = useState('RAZORPAY'); // Default payment method RAZORPAY
   const [billingSame, setBillingSame] = useState(draft?.billingSame ?? true);
   const [emailNews, setEmailNews] = useState(draft?.emailNews ?? true);
-  const [discountInput, setDiscountInput] = useState("");
-  const [appliedDiscount, setAppliedDiscount] = useState(null);
-
   const [isProcessingPayment, setIsProcessingPayment] = useState(false);
 
   const [rates, setRates] = useState([]);
@@ -263,16 +260,6 @@ export default function ShippingAddress() {
       ? `PIN ${form.pinCode} belongs to ${pinState}, not ${form.state}`
       : "";
 
-  const handleApplyDiscount = () => {
-    const code = discountInput.trim().toUpperCase();
-    if (!code) {
-      showToast("Please enter a discount code.", "warning");
-      return;
-    }
-    setAppliedDiscount(null);
-    showToast("Invalid discount code.", "error");
-  };
-
   // Compute checkout items and totals
   const checkoutProduct = location.state?.product;
   const selectedCartItems = location.state?.selectedItems;
@@ -323,20 +310,16 @@ export default function ShippingAddress() {
     ? (parsePrice(checkoutProduct.price) * checkoutProduct.qty)
     : checkoutItems.reduce((sum, item) => sum + (Number(item.price) || 0) * (Number(item.qty) || 1), 0);
 
-  const discountAmount = appliedDiscount
-    ? Math.round((subtotal * appliedDiscount.pct) / 100)
-    : 0;
-
   const isAddressServiceable =
     isValidPincodeRegex(form.pinCode) && !pinStateError;
   const shippingFee = isAddressServiceable
-    ? shippingService.calcFee(rates, form.state, subtotal - discountAmount)
+    ? shippingService.calcFee(rates, form.state, subtotal)
     : 0;
 
   // GST is already included in product price — extract for display only, not added to total
   const gstIncluded = subtotal > 0 ? Math.round(subtotal - (subtotal / 1.03)) : 0;
   const platformFee = 0;
-  const grandTotal = subtotal - discountAmount + shippingFee + platformFee;
+  const grandTotal = subtotal + shippingFee + platformFee;
 
   const handleCheckoutSubmit = async (e) => {
     if (e) e.preventDefault();
@@ -659,8 +642,6 @@ export default function ShippingAddress() {
             action: "create_order",
             items: paymentItems,
             addressId: addressId ? Number(addressId) : null,
-            discountCode: appliedDiscount?.code || null,
-            discountPct: appliedDiscount?.pct || 0,
             shippingFee: shippingFee || 0,
             isBuyNow: Boolean(checkoutProduct),
             attemptId: checkoutAttemptId,
@@ -753,8 +734,6 @@ export default function ShippingAddress() {
                   razorpay_signature: response.razorpay_signature,
                   items: paymentItems,
                   addressId: addressId ? Number(addressId) : null,
-                  discountCode: appliedDiscount?.code || null,
-                  discountPct: appliedDiscount?.pct || 0,
                   shippingFee: shippingFee || 0,
                 }
               });
@@ -1053,8 +1032,8 @@ export default function ShippingAddress() {
                     <div className="checkout-accordion-group">
                       {/* Online Payment (Razorpay) */}
                       <div className={`checkout-accordion-item ${paymentMethod === 'RAZORPAY' ? 'active' : ''}`}>
-                        <label className="checkout-accordion-header" onClick={() => setPaymentMethod('RAZORPAY')}>
-                          <div className="checkout-radio-wrap">
+                        <div className="checkout-accordion-header">
+                          <label className="checkout-radio-wrap">
                             <input
                               type="radio"
                               name="paymentMethod"
@@ -1062,15 +1041,18 @@ export default function ShippingAddress() {
                               onChange={() => setPaymentMethod('RAZORPAY')}
                               className="checkout-radio"
                             />
-                            <span className="payment-method-name">Razorpay Secure (UPI, Cards, Int'l Cards, Wallets)</span>
-                          </div>
+                            <span className="payment-method-name">
+                              Razorpay Secure
+                              <span className="checkout-payment-options">UPI, domestic and international cards, and wallets</span>
+                            </span>
+                          </label>
                           <div className="payment-card-logos">
                             <img src={UpiIcon} alt="UPI" className="payment-card-logo-img upi-logo" />
                             <img src={VisaIcon} alt="Visa" className="payment-card-logo-img visa-logo" />
                             <img src={MastercardIcon} alt="Mastercard" className="payment-card-logo-img mc-logo" />
                             <PaymentMorePopup />
                           </div>
-                        </label>
+                        </div>
 
                         {paymentMethod === 'RAZORPAY' && (
                           <div className="checkout-accordion-body">
@@ -1079,7 +1061,7 @@ export default function ShippingAddress() {
                                 <rect x="2" y="5" width="20" height="14" rx="2" />
                                 <line x1="2" y1="10" x2="22" y2="10" />
                               </svg>
-                              <p>You'll be redirected to Razorpay Secure (UPI, Cards, Int'l Cards, Wallets) to complete your purchase.</p>
+                              <p>You'll be redirected to Razorpay to complete your payment.</p>
                             </div>
                           </div>
                         )}
@@ -1087,11 +1069,8 @@ export default function ShippingAddress() {
 
                       {/* Cash on Delivery (COD) */}
                       <div className={`checkout-accordion-item checkout-accordion-item--cod ${paymentMethod === 'COD' ? 'active' : ''}`}>
-                        <label
-                          className={`checkout-accordion-header ${!isCODAvailable ? 'checkout-option-disabled' : ''}`}
-                          onClick={() => isCODAvailable && setPaymentMethod('COD')}
-                        >
-                          <div className="checkout-radio-wrap">
+                        <div className="checkout-accordion-header">
+                          <label className={`checkout-radio-wrap ${!isCODAvailable ? 'checkout-option-disabled' : ''}`}>
                             <input
                               type="radio"
                               name="paymentMethod"
@@ -1101,11 +1080,11 @@ export default function ShippingAddress() {
                               className="checkout-radio"
                             />
                             <span className="payment-method-name">Cash on Delivery (COD)</span>
-                          </div>
-                        </label>
-                        {!isCODAvailable && (
-                          <span className="checkout-option-sticker">Currently Not Available</span>
-                        )}
+                          </label>
+                          {!isCODAvailable && (
+                            <span className="checkout-option-sticker">Currently unavailable</span>
+                          )}
+                        </div>
                         {paymentMethod === 'COD' && (
                           <div className="checkout-accordion-body">
                             <p>Pay with cash upon delivery.</p>
@@ -1242,37 +1221,12 @@ export default function ShippingAddress() {
                 })}
               </div>
 
-              {/* Discount Code Input */}
-              <div className="checkout-discount-wrap">
-                <input
-                  type="text"
-                  placeholder="Discount code"
-                  value={discountInput}
-                  onChange={(e) => setDiscountInput(e.target.value)}
-                  className="checkout-input discount-input"
-                />
-                <button
-                  type="button"
-                  onClick={handleApplyDiscount}
-                  className="checkout-discount-btn"
-                >
-                  Apply
-                </button>
-              </div>
-
               {/* Pricing calculations */}
               <div className="checkout-summary-box">
                 <div className="checkout-summary-row">
                   <span>Subtotal</span>
                   <span className="summary-val">₹{subtotal.toLocaleString('en-IN')}.00</span>
                 </div>
-
-                {appliedDiscount && (
-                  <div className="checkout-summary-row discount-row">
-                    <span>Discount ({appliedDiscount.code})</span>
-                    <span className="summary-val">-₹{discountAmount.toLocaleString('en-IN')}.00</span>
-                  </div>
-                )}
 
                 <div className="checkout-summary-row gst-faded-row">
                   <span>GST (3% Incl.)</span>
